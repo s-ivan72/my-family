@@ -1,6 +1,6 @@
 import 'dart:math';
 
-const String appVersionLabel = 'v0.1.0-alpha';
+const String appVersionLabel = 'v0.1.1';
 
 String generateInviteCode([Random? random]) {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
