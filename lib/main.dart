@@ -50,12 +50,10 @@ class MyFamilyApp extends StatelessWidget {
             );
           },
           home: !controller.initialized
-              ? const Scaffold(
-                  body: Center(child: CircularProgressIndicator()),
-                )
+              ? const Scaffold(body: Center(child: CircularProgressIndicator()))
               : controller.isInFamily
-                  ? HomeShell(controller: controller)
-                  : OnboardingScreen(controller: controller),
+              ? HomeShell(controller: controller)
+              : OnboardingScreen(controller: controller),
         );
       },
     );

@@ -1,6 +1,6 @@
 import 'dart:math';
 
-const String appVersionLabel = 'v0.1.2';
+const String appVersionLabel = 'v0.1.3';
 
 String generateInviteCode([Random? random]) {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -26,16 +26,16 @@ class FamilyProfile {
   final String userName;
 
   Map<String, dynamic> toJson() => {
-        'familyName': familyName,
-        'inviteCode': inviteCode,
-        'userName': userName,
-      };
+    'familyName': familyName,
+    'inviteCode': inviteCode,
+    'userName': userName,
+  };
 
   factory FamilyProfile.fromJson(Map<String, dynamic> json) => FamilyProfile(
-        familyName: (json['familyName'] as String?) ?? 'Наша семья',
-        inviteCode: (json['inviteCode'] as String?) ?? 'FAM123',
-        userName: (json['userName'] as String?) ?? 'Я',
-      );
+    familyName: (json['familyName'] as String?) ?? 'Наша семья',
+    inviteCode: (json['inviteCode'] as String?) ?? 'FAM123',
+    userName: (json['userName'] as String?) ?? 'Я',
+  );
 }
 
 class FamilyMember {
@@ -89,18 +89,18 @@ class GeofenceZone {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'radiusMeters': radiusMeters,
-        'notificationsEnabled': notificationsEnabled,
-      };
+    'id': id,
+    'name': name,
+    'radiusMeters': radiusMeters,
+    'notificationsEnabled': notificationsEnabled,
+  };
 
   factory GeofenceZone.fromJson(Map<String, dynamic> json) => GeofenceZone(
-        id: (json['id'] as String?) ?? '',
-        name: (json['name'] as String?) ?? 'Зона',
-        radiusMeters: (json['radiusMeters'] as int?) ?? 200,
-        notificationsEnabled: (json['notificationsEnabled'] as bool?) ?? true,
-      );
+    id: (json['id'] as String?) ?? '',
+    name: (json['name'] as String?) ?? 'Зона',
+    radiusMeters: (json['radiusMeters'] as int?) ?? 200,
+    notificationsEnabled: (json['notificationsEnabled'] as bool?) ?? true,
+  );
 }
 
 enum MessageKind { text, status, sos, geofence }
@@ -121,12 +121,12 @@ class ChatMessage {
   final MessageKind kind;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'senderName': senderName,
-        'text': text,
-        'timestamp': timestamp.toIso8601String(),
-        'kind': kind.name,
-      };
+    'id': id,
+    'senderName': senderName,
+    'text': text,
+    'timestamp': timestamp.toIso8601String(),
+    'kind': kind.name,
+  };
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) {
     final kindName = (json['kind'] as String?) ?? 'text';
@@ -138,39 +138,80 @@ class ChatMessage {
       id: (json['id'] as String?) ?? '',
       senderName: (json['senderName'] as String?) ?? 'Семья',
       text: (json['text'] as String?) ?? '',
-      timestamp: DateTime.tryParse((json['timestamp'] as String?) ?? '') ??
+      timestamp:
+          DateTime.tryParse((json['timestamp'] as String?) ?? '') ??
           DateTime.now(),
       kind: kind,
     );
   }
 }
 
+enum MapLayerType { scheme, satellite, hybrid }
+
+extension MapLayerTypeInfo on MapLayerType {
+  String get title => switch (this) {
+    MapLayerType.scheme => 'Схема',
+    MapLayerType.satellite => 'Спутник',
+    MapLayerType.hybrid => 'Гибрид',
+  };
+
+  String get attribution => switch (this) {
+    MapLayerType.scheme => '© OpenStreetMap, © CARTO',
+    MapLayerType.satellite => '© Esri',
+    MapLayerType.hybrid => '© Esri',
+  };
+
+  /// URL-шаблоны слоёв снизу вверх.
+  List<String> get tileUrls => switch (this) {
+    MapLayerType.scheme => const [
+      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+    ],
+    MapLayerType.satellite => const [
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    ],
+    MapLayerType.hybrid => const [
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+    ],
+  };
+}
+
 class AppSettings {
   const AppSettings({
     this.batterySaverMode = false,
     this.seniorSimpleMode = false,
+    this.mapLayer = MapLayerType.scheme,
   });
 
   final bool batterySaverMode;
   final bool seniorSimpleMode;
+  final MapLayerType mapLayer;
 
   AppSettings copyWith({
     bool? batterySaverMode,
     bool? seniorSimpleMode,
+    MapLayerType? mapLayer,
   }) {
     return AppSettings(
       batterySaverMode: batterySaverMode ?? this.batterySaverMode,
       seniorSimpleMode: seniorSimpleMode ?? this.seniorSimpleMode,
+      mapLayer: mapLayer ?? this.mapLayer,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'batterySaverMode': batterySaverMode,
-        'seniorSimpleMode': seniorSimpleMode,
-      };
+    'batterySaverMode': batterySaverMode,
+    'seniorSimpleMode': seniorSimpleMode,
+    'mapLayer': mapLayer.name,
+  };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
-        batterySaverMode: (json['batterySaverMode'] as bool?) ?? false,
-        seniorSimpleMode: (json['seniorSimpleMode'] as bool?) ?? false,
-      );
+    batterySaverMode: (json['batterySaverMode'] as bool?) ?? false,
+    seniorSimpleMode: (json['seniorSimpleMode'] as bool?) ?? false,
+    mapLayer: MapLayerType.values.firstWhere(
+      (l) => l.name == json['mapLayer'],
+      orElse: () => MapLayerType.scheme,
+    ),
+  );
 }

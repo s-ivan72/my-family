@@ -12,9 +12,8 @@ class SettingsTab extends StatelessWidget {
   Future<void> _copyInviteCode(BuildContext context, String code) async {
     await Clipboard.setData(ClipboardData(text: code));
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Код семьи $code скопирован')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Код семьи $code скопирован')));
   }
 
   @override

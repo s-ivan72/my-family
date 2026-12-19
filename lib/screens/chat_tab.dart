@@ -70,15 +70,13 @@ class _ChatTabState extends State<ChatTab> {
                 ActionChip(
                   avatar: const Icon(Icons.home_rounded, size: 16),
                   label: const Text('Я дома'),
-                  onPressed: () =>
-                      _send('Я дома', kind: MessageKind.status),
+                  onPressed: () => _send('Я дома', kind: MessageKind.status),
                 ),
                 const SizedBox(width: 8),
                 ActionChip(
                   avatar: const Icon(Icons.directions_walk_rounded, size: 16),
                   label: const Text('В пути'),
-                  onPressed: () =>
-                      _send('В пути', kind: MessageKind.status),
+                  onPressed: () => _send('В пути', kind: MessageKind.status),
                 ),
                 const SizedBox(width: 8),
                 ActionChip(
@@ -205,8 +203,9 @@ class _MessageBubble extends StatelessWidget {
           Text(
             message.text,
             style: theme.textTheme.bodyMedium?.copyWith(
-              fontWeight:
-                  message.kind == MessageKind.sos ? FontWeight.w600 : null,
+              fontWeight: message.kind == MessageKind.sos
+                  ? FontWeight.w600
+                  : null,
             ),
           ),
         ],

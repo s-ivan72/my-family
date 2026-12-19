@@ -8,9 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/family_models.dart';
 
 class FamilyController extends ChangeNotifier {
-  FamilyController({
-    this.enableDeviceSensors = true,
-  });
+  FamilyController({this.enableDeviceSensors = true});
 
   static const _kProfileKey = 'mf_profile_v1';
   static const _kZonesKey = 'mf_zones_v1';
@@ -141,25 +139,25 @@ class FamilyController extends ChangeNotifier {
   }
 
   List<GeofenceZone> _defaultZones() => const [
-        GeofenceZone(
-          id: 'zone_home',
-          name: 'Дом',
-          radiusMeters: 200,
-          notificationsEnabled: true,
-        ),
-        GeofenceZone(
-          id: 'zone_school',
-          name: 'Школа',
-          radiusMeters: 150,
-          notificationsEnabled: true,
-        ),
-        GeofenceZone(
-          id: 'zone_work',
-          name: 'Работа',
-          radiusMeters: 250,
-          notificationsEnabled: false,
-        ),
-      ];
+    GeofenceZone(
+      id: 'zone_home',
+      name: 'Дом',
+      radiusMeters: 200,
+      notificationsEnabled: true,
+    ),
+    GeofenceZone(
+      id: 'zone_school',
+      name: 'Школа',
+      radiusMeters: 150,
+      notificationsEnabled: true,
+    ),
+    GeofenceZone(
+      id: 'zone_work',
+      name: 'Работа',
+      radiusMeters: 250,
+      notificationsEnabled: false,
+    ),
+  ];
 
   List<ChatMessage> _defaultMessages() {
     final now = DateTime.now();
@@ -180,8 +178,9 @@ class FamilyController extends ChangeNotifier {
     required String userName,
     String? inviteCode,
   }) async {
-    final cleanFamily =
-        familyName.trim().isEmpty ? 'Наша семья' : familyName.trim();
+    final cleanFamily = familyName.trim().isEmpty
+        ? 'Наша семья'
+        : familyName.trim();
     final cleanUser = userName.trim().isEmpty ? 'Иван' : userName.trim();
     final code = (inviteCode ?? generateInviteCode()).toUpperCase();
     _profile = FamilyProfile(
@@ -297,8 +296,7 @@ class FamilyController extends ChangeNotifier {
     final coordsText = _hasRealLocation
         ? '${_currentLat.toStringAsFixed(5)}, ${_currentLng.toStringAsFixed(5)}'
         : 'координаты не определены (ориентир: ${_currentLat.toStringAsFixed(4)}, ${_currentLng.toStringAsFixed(4)})';
-    final batteryText =
-        _batteryLevel != null ? ', заряд $_batteryLevel%' : '';
+    final batteryText = _batteryLevel != null ? ', заряд $_batteryLevel%' : '';
     final msg = ChatMessage(
       id: 'sos_${now.microsecondsSinceEpoch}',
       senderName: _profile?.userName ?? 'Я',
@@ -314,6 +312,12 @@ class FamilyController extends ChangeNotifier {
 
   Future<void> setBatterySaverMode(bool enabled) async {
     _settings = _settings.copyWith(batterySaverMode: enabled);
+    await _saveSettings();
+    notifyListeners();
+  }
+
+  Future<void> setMapLayer(MapLayerType layer) async {
+    _settings = _settings.copyWith(mapLayer: layer);
     await _saveSettings();
     notifyListeners();
   }
@@ -362,8 +366,7 @@ class FamilyController extends ChangeNotifier {
           _currentLat = pos.latitude;
           _currentLng = pos.longitude;
           _hasRealLocation = true;
-          _locationStatus =
-              'GPS обновлён в ${formatTimeHm(DateTime.now())}';
+          _locationStatus = 'GPS обновлён в ${formatTimeHm(DateTime.now())}';
         } else if (permission == LocationPermission.deniedForever) {
           _locationStatus =
               'Доступ к геолокации запрещён навсегда — разрешите в настройках';

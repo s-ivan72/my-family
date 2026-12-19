@@ -17,39 +17,42 @@ void main() {
     expect(RegExp(r'^[A-Z2-9]{6}$').hasMatch(code), isTrue);
   });
 
-  test('FamilyController persists zones, chat messages, and SOS events',
-      () async {
-    final controller = FamilyController(enableDeviceSensors: false);
-    await controller.load();
+  test(
+    'FamilyController persists zones, chat messages, and SOS events',
+    () async {
+      final controller = FamilyController(enableDeviceSensors: false);
+      await controller.load();
 
-    expect(controller.zones.length, 3);
-    await controller.enterDemoFamily();
-    expect(controller.isInFamily, isTrue);
-    expect(controller.profile?.inviteCode, 'DEMO72');
+      expect(controller.zones.length, 3);
+      await controller.enterDemoFamily();
+      expect(controller.isInFamily, isTrue);
+      expect(controller.profile?.inviteCode, 'DEMO72');
 
-    await controller.addZone(name: 'Дача', radiusMeters: 350);
-    expect(controller.zones.any((z) => z.name == 'Дача'), isTrue);
+      await controller.addZone(name: 'Дача', radiusMeters: 350);
+      expect(controller.zones.any((z) => z.name == 'Дача'), isTrue);
 
-    final initialMsgCount = controller.messages.length;
-    await controller.triggerTestZoneEvent(controller.zones.first);
-    expect(controller.messages.length, initialMsgCount + 1);
-    expect(controller.messages.last.kind, MessageKind.geofence);
+      final initialMsgCount = controller.messages.length;
+      await controller.triggerTestZoneEvent(controller.zones.first);
+      expect(controller.messages.length, initialMsgCount + 1);
+      expect(controller.messages.last.kind, MessageKind.geofence);
 
-    await controller.triggerSos();
-    expect(controller.messages.length, initialMsgCount + 2);
-    expect(controller.messages.last.kind, MessageKind.sos);
-    expect(controller.messages.last.text, contains('СИГНАЛ SOS'));
+      await controller.triggerSos();
+      expect(controller.messages.length, initialMsgCount + 2);
+      expect(controller.messages.last.kind, MessageKind.sos);
+      expect(controller.messages.last.text, contains('СИГНАЛ SOS'));
 
-    // Reload from SharedPreferences to verify persistence
-    final reloaded = FamilyController(enableDeviceSensors: false);
-    await reloaded.load();
-    expect(reloaded.isInFamily, isTrue);
-    expect(reloaded.zones.any((z) => z.name == 'Дача'), isTrue);
-    expect(reloaded.messages.last.kind, MessageKind.sos);
-  });
+      // Reload from SharedPreferences to verify persistence
+      final reloaded = FamilyController(enableDeviceSensors: false);
+      await reloaded.load();
+      expect(reloaded.isInFamily, isTrue);
+      expect(reloaded.zones.any((z) => z.name == 'Дача'), isTrue);
+      expect(reloaded.messages.last.kind, MessageKind.sos);
+    },
+  );
 
-  testWidgets('Onboarding quick entry opens main shell and SOS dialog works',
-      (WidgetTester tester) async {
+  testWidgets('Onboarding quick entry opens main shell and SOS dialog works', (
+    WidgetTester tester,
+  ) async {
     final controller = FamilyController(enableDeviceSensors: false);
     await controller.load();
 
@@ -83,8 +86,9 @@ void main() {
     expect(controller.messages.last.kind, MessageKind.sos);
   });
 
-  testWidgets('Senior simple mode toggle updates settings',
-      (WidgetTester tester) async {
+  testWidgets('Senior simple mode toggle updates settings', (
+    WidgetTester tester,
+  ) async {
     final controller = FamilyController(enableDeviceSensors: false);
     await controller.load();
     await controller.enterDemoFamily();
@@ -99,5 +103,30 @@ void main() {
     await tester.tap(find.text('Простой режим (крупный шрифт)'));
     await tester.pumpAndSettle();
     expect(controller.settings.seniorSimpleMode, isTrue);
+  });
+
+  testWidgets('Map layer switcher changes and persists layer', (
+    WidgetTester tester,
+  ) async {
+    final controller = FamilyController(enableDeviceSensors: false);
+    await controller.load();
+    await controller.enterDemoFamily();
+
+    await tester.pumpWidget(MyFamilyApp(controller: controller));
+    await tester.pumpAndSettle();
+    expect(controller.settings.mapLayer, MapLayerType.scheme);
+
+    await tester.tap(find.byKey(const Key('map_layers_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Спутник'), findsOneWidget);
+    expect(find.text('Гибрид'), findsOneWidget);
+    await tester.tap(find.text('Гибрид'));
+    await tester.pumpAndSettle();
+    expect(controller.settings.mapLayer, MapLayerType.hybrid);
+    expect(MapLayerType.hybrid.tileUrls.length, 3);
+
+    final reloaded = FamilyController(enableDeviceSensors: false);
+    await reloaded.load();
+    expect(reloaded.settings.mapLayer, MapLayerType.hybrid);
   });
 }

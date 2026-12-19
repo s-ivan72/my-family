@@ -47,7 +47,11 @@ class _MapTabState extends State<MapTab> {
               const SizedBox(width: 8),
               FilterChip(
                 selected: _offlineStubMode,
-                label: Text(_offlineStubMode ? 'Схема без сети' : 'OSM карта'),
+                label: Text(
+                  _offlineStubMode
+                      ? 'Без сети'
+                      : controller.settings.mapLayer.title,
+                ),
                 avatar: Icon(
                   _offlineStubMode
                       ? Icons.wifi_off_rounded
@@ -62,8 +66,8 @@ class _MapTabState extends State<MapTab> {
                 onPressed: controller.isRefreshingDevice
                     ? null
                     : () => controller.refreshDeviceStatus(
-                          requestLocationPermission: true,
-                        ),
+                        requestLocationPermission: true,
+                      ),
                 icon: controller.isRefreshingDevice
                     ? const SizedBox(
                         width: 18,
@@ -95,11 +99,15 @@ class _MapTabState extends State<MapTab> {
                             initialZoom: 14,
                           ),
                           children: [
-                            TileLayer(
-                              urlTemplate:
-                                  'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                              userAgentPackageName: 'ru.myfamily.app',
-                            ),
+                            for (final url
+                                in controller.settings.mapLayer.tileUrls)
+                              TileLayer(
+                                key: ValueKey(url),
+                                urlTemplate: url,
+                                subdomains: const ['a', 'b', 'c', 'd'],
+                                maxNativeZoom: 19,
+                                userAgentPackageName: 'ru.myfamily.app',
+                              ),
                             MarkerLayer(
                               markers: members.map((m) {
                                 final markerColor = m.isCurrentUser
@@ -119,8 +127,9 @@ class _MapTabState extends State<MapTab> {
                                         ),
                                         decoration: BoxDecoration(
                                           color: markerColor,
-                                          borderRadius:
-                                              BorderRadius.circular(12),
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
                                           boxShadow: const [
                                             BoxShadow(
                                               blurRadius: 4,
@@ -152,6 +161,36 @@ class _MapTabState extends State<MapTab> {
                         ),
                         Positioned(
                           right: 8,
+                          top: 8,
+                          child: PopupMenuButton<MapLayerType>(
+                            key: const Key('map_layers_button'),
+                            tooltip: 'Слои карты',
+                            initialValue: controller.settings.mapLayer,
+                            onSelected: controller.setMapLayer,
+                            itemBuilder: (_) => [
+                              for (final l in MapLayerType.values)
+                                CheckedPopupMenuItem<MapLayerType>(
+                                  value: l,
+                                  checked: l == controller.settings.mapLayer,
+                                  child: Text(l.title),
+                                ),
+                            ],
+                            child: Material(
+                              color: Colors.white,
+                              elevation: 3,
+                              shape: const CircleBorder(),
+                              child: Padding(
+                                padding: const EdgeInsets.all(10),
+                                child: Icon(
+                                  Icons.layers_rounded,
+                                  color: colors.primary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          right: 8,
                           bottom: 8,
                           child: Container(
                             padding: const EdgeInsets.symmetric(
@@ -162,9 +201,9 @@ class _MapTabState extends State<MapTab> {
                               color: Colors.white.withValues(alpha: 0.88),
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: const Text(
-                              '© OpenStreetMap',
-                              style: TextStyle(fontSize: 11),
+                            child: Text(
+                              controller.settings.mapLayer.attribution,
+                              style: const TextStyle(fontSize: 10),
                             ),
                           ),
                         ),
@@ -182,8 +221,9 @@ class _MapTabState extends State<MapTab> {
             separatorBuilder: (_, _) => const SizedBox(height: 6),
             itemBuilder: (context, index) {
               final m = members[index];
-              final batteryText =
-                  m.batteryLevel != null ? '${m.batteryLevel}%' : 'н/д';
+              final batteryText = m.batteryLevel != null
+                  ? '${m.batteryLevel}%'
+                  : 'н/д';
               final batteryColor = (m.batteryLevel ?? 100) <= 20
                   ? Colors.red
                   : colors.primary;

@@ -37,9 +37,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _copyCode() async {
     await Clipboard.setData(ClipboardData(text: _generatedCode));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Код $_generatedCode скопирован')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('Код $_generatedCode скопирован')));
   }
 
   Future<void> _submit() async {
@@ -198,10 +198,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       _generatedCode,
                                       style: theme.textTheme.headlineSmall
                                           ?.copyWith(
-                                        letterSpacing: 3,
-                                        fontWeight: FontWeight.bold,
-                                        color: colors.primary,
-                                      ),
+                                            letterSpacing: 3,
+                                            fontWeight: FontWeight.bold,
+                                            color: colors.primary,
+                                          ),
                                     ),
                                   ],
                                 ),

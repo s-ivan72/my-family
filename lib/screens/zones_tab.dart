@@ -72,10 +72,7 @@ class ZonesTab extends StatelessWidget {
     nameController.dispose();
   }
 
-  Future<void> _runTestEvent(
-    BuildContext context,
-    GeofenceZone zone,
-  ) async {
+  Future<void> _runTestEvent(BuildContext context, GeofenceZone zone) async {
     await controller.triggerTestZoneEvent(zone, entered: true);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -147,15 +144,15 @@ class ZonesTab extends StatelessWidget {
                                         zone.name,
                                         style: theme.textTheme.titleMedium
                                             ?.copyWith(
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                       ),
                                       Text(
                                         'Радиус: ${zone.radiusMeters} м',
                                         style: theme.textTheme.bodySmall
                                             ?.copyWith(
-                                          color: colors.onSurfaceVariant,
-                                        ),
+                                              color: colors.onSurfaceVariant,
+                                            ),
                                       ),
                                     ],
                                   ),
@@ -179,11 +176,8 @@ class ZonesTab extends StatelessWidget {
                                 ),
                                 Switch(
                                   value: zone.notificationsEnabled,
-                                  onChanged: (v) =>
-                                      controller.toggleZoneNotifications(
-                                    zone.id,
-                                    v,
-                                  ),
+                                  onChanged: (v) => controller
+                                      .toggleZoneNotifications(zone.id, v),
                                 ),
                               ],
                             ),
