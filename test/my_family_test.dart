@@ -1,0 +1,103 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:my_family/main.dart';
+import 'package:my_family/models/family_models.dart';
+import 'package:my_family/state/family_controller.dart';
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  test('generateInviteCode produces 6 valid uppercase characters', () {
+    final code = generateInviteCode();
+    expect(code.length, 6);
+    expect(RegExp(r'^[A-Z2-9]{6}$').hasMatch(code), isTrue);
+  });
+
+  test('FamilyController persists zones, chat messages, and SOS events',
+      () async {
+    final controller = FamilyController(enableDeviceSensors: false);
+    await controller.load();
+
+    expect(controller.zones.length, 3);
+    await controller.enterDemoFamily();
+    expect(controller.isInFamily, isTrue);
+    expect(controller.profile?.inviteCode, 'DEMO72');
+
+    await controller.addZone(name: 'Дача', radiusMeters: 350);
+    expect(controller.zones.any((z) => z.name == 'Дача'), isTrue);
+
+    final initialMsgCount = controller.messages.length;
+    await controller.triggerTestZoneEvent(controller.zones.first);
+    expect(controller.messages.length, initialMsgCount + 1);
+    expect(controller.messages.last.kind, MessageKind.geofence);
+
+    await controller.triggerSos();
+    expect(controller.messages.length, initialMsgCount + 2);
+    expect(controller.messages.last.kind, MessageKind.sos);
+    expect(controller.messages.last.text, contains('СИГНАЛ SOS'));
+
+    // Reload from SharedPreferences to verify persistence
+    final reloaded = FamilyController(enableDeviceSensors: false);
+    await reloaded.load();
+    expect(reloaded.isInFamily, isTrue);
+    expect(reloaded.zones.any((z) => z.name == 'Дача'), isTrue);
+    expect(reloaded.messages.last.kind, MessageKind.sos);
+  });
+
+  testWidgets('Onboarding quick entry opens main shell and SOS dialog works',
+      (WidgetTester tester) async {
+    final controller = FamilyController(enableDeviceSensors: false);
+    await controller.load();
+
+    await tester.pumpWidget(MyFamilyApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Моя семья'), findsOneWidget);
+    expect(find.text('Быстрый вход в тестовую семью'), findsOneWidget);
+
+    final quickBtn = find.text('Быстрый вход в тестовую семью');
+    await tester.ensureVisible(quickBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(quickBtn);
+    await tester.pumpAndSettle();
+
+    // Main shell with SOS button and navigation tabs
+    expect(find.byKey(const Key('sos_button')), findsOneWidget);
+    expect(find.text('Карта'), findsOneWidget);
+    expect(find.text('Зоны'), findsOneWidget);
+    expect(find.text('Чат'), findsOneWidget);
+    expect(find.text('Настройки'), findsOneWidget);
+
+    // Tap SOS and confirm dialog
+    await tester.tap(find.byKey(const Key('sos_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Отправить сигнал SOS?'), findsOneWidget);
+
+    await tester.tap(find.text('Отправить SOS'));
+    await tester.pumpAndSettle();
+
+    expect(controller.messages.last.kind, MessageKind.sos);
+  });
+
+  testWidgets('Senior simple mode toggle updates settings',
+      (WidgetTester tester) async {
+    final controller = FamilyController(enableDeviceSensors: false);
+    await controller.load();
+    await controller.enterDemoFamily();
+
+    await tester.pumpWidget(MyFamilyApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Настройки'));
+    await tester.pumpAndSettle();
+
+    expect(controller.settings.seniorSimpleMode, isFalse);
+    await tester.tap(find.text('Простой режим (крупный шрифт)'));
+    await tester.pumpAndSettle();
+    expect(controller.settings.seniorSimpleMode, isTrue);
+  });
+}
