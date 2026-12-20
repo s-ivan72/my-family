@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'package:permission_handler/permission_handler.dart';
+
 import '../models/family_models.dart';
 import '../services/voice_service.dart';
 import '../state/family_controller.dart';
@@ -17,9 +19,8 @@ class _ChatTabState extends State<ChatTab> {
   final _textController = TextEditingController();
   final _scrollController = ScrollController();
   final _recorder = VoiceRecorder();
-  bool _holdMode = false;
+  bool _starting = false;
   bool _hasText = false;
-  bool _cancelHint = false;
 
   @override
   void initState() {
@@ -34,21 +35,42 @@ class _ChatTabState extends State<ChatTab> {
     _recorder.onLimit = (path, ms) => _sendRecording(path, ms);
   }
 
-  void _toast(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _toast(String text, {bool settings = false}) {
+    if (!mounted) return;
+    final m = ScaffoldMessenger.of(context);
+    m.hideCurrentSnackBar();
+    m.showSnackBar(
+      SnackBar(
+        content: Text(text),
+        duration: Duration(seconds: settings ? 10 : 4),
+        action: settings
+            ? SnackBarAction(
+                label: 'Настройки',
+                onPressed: () => openAppSettings(),
+              )
+            : null,
+      ),
+    );
   }
 
-  Future<void> _startRecording({required bool hold}) async {
+  Future<void> _startRecording() async {
+    if (_starting || _recorder.recording) return;
     if (!widget.controller.isSynced) {
       _toast(
         'Голосовые сообщения работают в семье на сервере (не в демо-семье).',
       );
       return;
     }
-    _holdMode = hold;
-    _cancelHint = false;
-    final err = await _recorder.start();
-    if (err != null) _toast(err);
+    setState(() => _starting = true);
+    try {
+      final err = await _recorder.start();
+      if (err != null) {
+        final perm = await Permission.microphone.status;
+        _toast(err, settings: perm.isPermanentlyDenied || perm.isRestricted);
+      }
+    } finally {
+      if (mounted) setState(() => _starting = false);
+    }
   }
 
   Future<void> _sendRecording(String path, int ms) async {
@@ -64,7 +86,11 @@ class _ChatTabState extends State<ChatTab> {
       return;
     }
     final r = await _recorder.stop();
-    if (r != null) await _sendRecording(r.path, r.durationMs);
+    if (r == null) {
+      _toast('Запись не получилась (пустой файл). Попробуйте ещё раз.');
+      return;
+    }
+    await _sendRecording(r.path, r.durationMs);
   }
 
   void _scrollDown() {
@@ -180,26 +206,21 @@ class _ChatTabState extends State<ChatTab> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    _holdMode
-                        ? (_cancelHint
-                              ? 'Отпустите, чтобы отменить'
-                              : 'Запись ${_fmt(_recorder.elapsed)}  ← сдвиньте влево для отмены')
-                        : 'Запись ${_fmt(_recorder.elapsed)}',
+                    'Идёт запись ${_fmt(_recorder.elapsed)} (до 1:30)',
+                    key: const Key('voice_timer'),
                   ),
                 ),
-                if (!_holdMode) ...[
-                  TextButton(
-                    key: const Key('voice_cancel'),
-                    onPressed: () => _finishRecording(cancel: true),
-                    child: const Text('Отмена'),
-                  ),
-                  IconButton.filled(
-                    key: const Key('voice_send'),
-                    tooltip: 'Отправить',
-                    onPressed: () => _finishRecording(cancel: false),
-                    icon: const Icon(Icons.send_rounded),
-                  ),
-                ],
+                TextButton(
+                  key: const Key('voice_cancel'),
+                  onPressed: () => _finishRecording(cancel: true),
+                  child: const Text('Отмена'),
+                ),
+                FilledButton.icon(
+                  key: const Key('voice_send'),
+                  onPressed: () => _finishRecording(cancel: false),
+                  icon: const Icon(Icons.send_rounded),
+                  label: const Text('Отправить'),
+                ),
               ],
             ),
           )
@@ -234,25 +255,12 @@ class _ChatTabState extends State<ChatTab> {
                     icon: const Icon(Icons.send_rounded),
                   )
                 else
-                  GestureDetector(
+                  IconButton.filled(
                     key: const Key('voice_record'),
-                    onTap: () => _startRecording(hold: false),
-                    onLongPressStart: (_) => _startRecording(hold: true),
-                    onLongPressMoveUpdate: (d) {
-                      final c = d.offsetFromOrigin.dx < -80;
-                      if (c != _cancelHint) setState(() => _cancelHint = c);
-                    },
-                    onLongPressEnd: (_) {
-                      if (_holdMode) _finishRecording(cancel: _cancelHint);
-                    },
-                    child: Tooltip(
-                      message: 'Голосовое сообщение: нажмите или удерживайте',
-                      child: CircleAvatar(
-                        radius: 24,
-                        backgroundColor: colors.primary,
-                        child: Icon(Icons.mic_rounded, color: colors.onPrimary),
-                      ),
-                    ),
+                    tooltip: 'Записать голосовое сообщение',
+                    iconSize: 28,
+                    onPressed: _starting ? null : _startRecording,
+                    icon: const Icon(Icons.mic_rounded),
                   ),
               ],
             ),

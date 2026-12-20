@@ -31,7 +31,7 @@ Future<String?> ensureMicPermission() async {
   if (st.isPermanentlyDenied) {
     return 'Доступ к микрофону запрещён. Разрешите его в настройках телефона: Приложения → Моя семья → Разрешения → Микрофон.';
   }
-  return 'Нужен доступ к микрофону. Нажмите ещё раз и разрешите.';
+  return 'Нужен доступ к микрофону. Нажмите на микрофон ещё раз и выберите «Разрешить».';
 }
 
 class VoiceRecorder extends ChangeNotifier {
@@ -77,8 +77,11 @@ class VoiceRecorder extends ChangeNotifier {
       });
       notifyListeners();
       return null;
-    } catch (_) {
-      return 'Не удалось начать запись звука.';
+    } catch (e) {
+      _recording = false;
+      _tick?.cancel();
+      notifyListeners();
+      return 'Не удалось начать запись звука: $e';
     }
   }
 
@@ -97,6 +100,8 @@ class VoiceRecorder extends ChangeNotifier {
     try {
       final path = await _rec.stop();
       if (path == null) return null;
+      final f = File(path);
+      if (!await f.exists() || await f.length() < 200) return null;
       return (path: path, durationMs: ms);
     } catch (_) {
       return null;

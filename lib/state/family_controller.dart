@@ -550,7 +550,7 @@ class FamilyController extends ChangeNotifier {
     if (!isSynced) {
       return 'Голосовые сообщения работают в семье на сервере (не в демо-семье).';
     }
-    if (durationMs < 700) return 'Слишком коротко. Удерживайте кнопку дольше.';
+    if (durationMs < 700) return 'Слишком коротко. Говорите хотя бы секунду, потом нажмите «Отправить».';
     final id = newUuid();
     try {
       final target = await VoiceStore.fileFor(id);
