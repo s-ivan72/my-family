@@ -1,6 +1,6 @@
 import 'dart:math';
 
-const String appVersionLabel = 'v0.1.3';
+const String appVersionLabel = 'v0.1.4';
 
 String generateInviteCode([Random? random]) {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -146,25 +146,47 @@ class ChatMessage {
   }
 }
 
-enum MapLayerType { scheme, satellite, hybrid }
+enum MapLayerType { scheme, satellite, hybrid, topo, cycle, streets }
 
 extension MapLayerTypeInfo on MapLayerType {
   String get title => switch (this) {
     MapLayerType.scheme => 'Схема',
     MapLayerType.satellite => 'Спутник',
     MapLayerType.hybrid => 'Гибрид',
+    MapLayerType.topo => 'Топо',
+    MapLayerType.cycle => 'Вело',
+    MapLayerType.streets => 'Улицы',
   };
 
+  /// Подпись авторства (обязательна по условиям источников тайлов).
   String get attribution => switch (this) {
-    MapLayerType.scheme => '© OpenStreetMap, © CARTO',
+    MapLayerType.scheme => '© OpenStreetMap contributors',
     MapLayerType.satellite => '© Esri',
     MapLayerType.hybrid => '© Esri',
+    MapLayerType.topo =>
+      '© OpenStreetMap, SRTM | © OpenTopoMap (CC-BY-SA)',
+    MapLayerType.cycle => '© OpenStreetMap, © CyclOSM',
+    MapLayerType.streets => '© Esri, HERE, Garmin, OpenStreetMap',
+  };
+
+  /// Максимальный «родной» масштаб тайлов слоя (выше тайлы растягиваются).
+  int get maxNativeZoom => switch (this) {
+    MapLayerType.topo => 17,
+    MapLayerType.cycle => 18,
+    _ => 19,
+  };
+
+  /// Поддомены для {s} в URL-шаблоне.
+  List<String> get subdomains => switch (this) {
+    MapLayerType.topo => const ['a', 'b', 'c'],
+    MapLayerType.cycle => const ['a', 'b', 'c'],
+    _ => const [],
   };
 
   /// URL-шаблоны слоёв снизу вверх.
   List<String> get tileUrls => switch (this) {
     MapLayerType.scheme => const [
-      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     ],
     MapLayerType.satellite => const [
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -173,6 +195,15 @@ extension MapLayerTypeInfo on MapLayerType {
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
       'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+    ],
+    MapLayerType.topo => const [
+      'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+    ],
+    MapLayerType.cycle => const [
+      'https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png',
+    ],
+    MapLayerType.streets => const [
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
     ],
   };
 }

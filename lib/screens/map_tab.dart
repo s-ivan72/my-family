@@ -18,6 +18,12 @@ class _MapTabState extends State<MapTab> {
   final MapController _mapController = MapController();
   bool _offlineStubMode = false;
 
+  void _zoomBy(double delta) {
+    final camera = _mapController.camera;
+    final target = (camera.zoom + delta).clamp(2.0, 19.0);
+    _mapController.move(camera.center, target);
+  }
+
   void _focusMember(FamilyMember member) {
     if (_offlineStubMode) return;
     _mapController.move(LatLng(member.latitude, member.longitude), 15);
@@ -97,6 +103,8 @@ class _MapTabState extends State<MapTab> {
                               controller.currentLng,
                             ),
                             initialZoom: 14,
+                            minZoom: 2,
+                            maxZoom: 19,
                           ),
                           children: [
                             for (final url
@@ -104,8 +112,10 @@ class _MapTabState extends State<MapTab> {
                               TileLayer(
                                 key: ValueKey(url),
                                 urlTemplate: url,
-                                subdomains: const ['a', 'b', 'c', 'd'],
-                                maxNativeZoom: 19,
+                                subdomains:
+                                    controller.settings.mapLayer.subdomains,
+                                maxNativeZoom:
+                                    controller.settings.mapLayer.maxNativeZoom,
                                 userAgentPackageName: 'ru.myfamily.app',
                               ),
                             MarkerLayer(
@@ -187,6 +197,28 @@ class _MapTabState extends State<MapTab> {
                                 ),
                               ),
                             ),
+                          ),
+                        ),
+                        Positioned(
+                          left: 8,
+                          bottom: 8,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _ZoomButton(
+                                key: const Key('map_zoom_in'),
+                                icon: Icons.add_rounded,
+                                tooltip: 'Приблизить',
+                                onPressed: () => _zoomBy(1),
+                              ),
+                              const SizedBox(height: 8),
+                              _ZoomButton(
+                                key: const Key('map_zoom_out'),
+                                icon: Icons.remove_rounded,
+                                tooltip: 'Отдалить',
+                                onPressed: () => _zoomBy(-1),
+                              ),
+                            ],
                           ),
                         ),
                         Positioned(
@@ -339,6 +371,34 @@ class _OfflineMapStub extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+class _ZoomButton extends StatelessWidget {
+  const _ZoomButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      elevation: 3,
+      shape: const CircleBorder(),
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        icon: Icon(icon, color: Theme.of(context).colorScheme.primary),
       ),
     );
   }

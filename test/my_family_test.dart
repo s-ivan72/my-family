@@ -129,4 +129,31 @@ void main() {
     await reloaded.load();
     expect(reloaded.settings.mapLayer, MapLayerType.hybrid);
   });
+
+  testWidgets('Zoom buttons and extra layers on the map', (
+    WidgetTester tester,
+  ) async {
+    final controller = FamilyController(enableDeviceSensors: false);
+    await controller.load();
+    await controller.enterDemoFamily();
+
+    await tester.pumpWidget(MyFamilyApp(controller: controller));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('map_zoom_in')), findsOneWidget);
+    expect(find.byKey(const Key('map_zoom_out')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('map_zoom_in')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('map_zoom_out')));
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('map_layers_button')));
+    await tester.pumpAndSettle();
+    for (final t in ['Топо', 'Вело', 'Улицы']) {
+      expect(find.text(t), findsOneWidget);
+    }
+    await tester.tap(find.text('Топо'));
+    await tester.pumpAndSettle();
+    expect(controller.settings.mapLayer, MapLayerType.topo);
+    expect(find.textContaining('OpenTopoMap'), findsOneWidget);
+  });
 }

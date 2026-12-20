@@ -213,10 +213,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 ),
                                 icon: const Icon(Icons.refresh_rounded),
                               ),
-                              FilledButton.tonalIcon(
+                              IconButton.filledTonal(
+                                tooltip: 'Скопировать код',
                                 onPressed: _copyCode,
                                 icon: const Icon(Icons.copy_rounded, size: 18),
-                                label: const Text('Скопировать код'),
                               ),
                             ],
                           ),
