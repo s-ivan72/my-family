@@ -106,9 +106,12 @@ class CloudService {
 
   String? get userId => _client.auth.currentUser?.id;
 
-  Future<T> _guard<T>(Future<T> Function() body) async {
+  Future<T> _guard<T>(
+    Future<T> Function() body, {
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
     try {
-      return await body().timeout(const Duration(seconds: 15));
+      return await body().timeout(timeout);
     } on CloudException {
       rethrow;
     } on AuthException catch (e) {
@@ -376,7 +379,7 @@ class CloudService {
       kind: MessageKind.voice,
       createdAt: createdAt,
     );
-  });
+  }, timeout: const Duration(minutes: 3));
 
   Future<String> fetchVoiceData(String id) => _guard(() async {
     await ensureSignedIn();
@@ -389,5 +392,5 @@ class CloudService {
       throw CloudException('Голосовое сообщение не найдено на сервере.');
     }
     return row['data'] as String;
-  });
+  }, timeout: const Duration(minutes: 3));
 }

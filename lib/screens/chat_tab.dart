@@ -20,6 +20,7 @@ class _ChatTabState extends State<ChatTab> {
   final _scrollController = ScrollController();
   final _recorder = VoiceRecorder();
   bool _starting = false;
+  String? _voiceError;
   bool _hasText = false;
 
   @override
@@ -57,16 +58,16 @@ class _ChatTabState extends State<ChatTab> {
     // Первая строка диагностики ставится синхронно: видно, что нажатие дошло.
     _recorder.resetDiag();
     _recorder.diagLog.add('Нажатие на микрофон получено');
-    setState(() {});
+    setState(() => _voiceError = null);
     if (_starting || _recorder.recording) return;
     if (!widget.controller.isSynced) {
       _recorder.diagLog.add(
         'Голосовые работают только в семье на сервере (не в демо-семье)',
       );
-      _toast(
-        'Голосовые сообщения работают в семье на сервере (не в демо-семье).',
+      setState(
+        () => _voiceError =
+            'Голосовые сообщения работают в семье на сервере (не в демо-семье).',
       );
-      setState(() {});
       return;
     }
     setState(() => _starting = true);
@@ -78,11 +79,14 @@ class _ChatTabState extends State<ChatTab> {
         try {
           perm = await Permission.microphone.status;
         } catch (_) {}
+        final last = _recorder.diagLog.isNotEmpty ? _recorder.diagLog.last : '';
+        final tech = (last.isEmpty || err.contains(last)) ? '' : '\n($last)';
+        if (mounted) setState(() => _voiceError = '$err$tech');
         _toast(err, settings: perm.isPermanentlyDenied || perm.isRestricted);
       }
     } catch (e) {
       _recorder.diagLog.add('ОШИБКА (исключение): $e');
-      _toast('Ошибка записи: $e');
+      if (mounted) setState(() => _voiceError = 'Ошибка записи: $e');
     } finally {
       if (mounted) setState(() => _starting = false);
     }
@@ -90,7 +94,7 @@ class _ChatTabState extends State<ChatTab> {
 
   Future<void> _sendRecording(String path, int ms) async {
     final err = await widget.controller.sendVoiceMessage(path, ms);
-    if (err != null) _toast(err);
+    if (err != null && mounted) setState(() => _voiceError = err);
     _scrollDown();
   }
 
@@ -102,7 +106,13 @@ class _ChatTabState extends State<ChatTab> {
     }
     final r = await _recorder.stop();
     if (r == null) {
-      _toast('Запись не получилась (пустой файл). Попробуйте ещё раз.');
+      final last = _recorder.diagLog.isNotEmpty ? _recorder.diagLog.last : '';
+      if (mounted) {
+        setState(
+          () => _voiceError =
+              'Запись не получилась (пустой файл). Попробуйте ещё раз.\n($last)',
+        );
+      }
       return;
     }
     await _sendRecording(r.path, r.durationMs);
@@ -211,25 +221,25 @@ class _ChatTabState extends State<ChatTab> {
             ),
           ),
         ),
-        if (_recorder.diagLog.isNotEmpty)
+        if (_voiceError != null)
           Container(
             key: const Key('voice_diag'),
             width: double.infinity,
-            color: colors.surfaceContainerHighest,
+            color: colors.errorContainer,
             padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: Text(
-                    'Диагностика записи:\n${_recorder.diag}',
-                    style: const TextStyle(fontSize: 11),
+                    _voiceError!,
+                    style: TextStyle(color: colors.error, fontSize: 13),
                   ),
                 ),
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   tooltip: 'Скрыть',
-                  onPressed: _recorder.resetDiag,
+                  onPressed: () => setState(() => _voiceError = null),
                   icon: const Icon(Icons.close, size: 18),
                 ),
               ],
@@ -245,7 +255,7 @@ class _ChatTabState extends State<ChatTab> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Идёт запись ${_fmt(_recorder.elapsed)} (до 1:30)',
+                    'Идёт запись ${_fmt(_recorder.elapsed)}',
                     key: const Key('voice_timer'),
                   ),
                 ),

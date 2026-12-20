@@ -34,9 +34,32 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   int _seenChatOpen = 0;
+  int _seenIncoming = 0;
 
   void _onControllerChanged() {
     final c = widget.controller;
+    if (c.incomingSeq != _seenIncoming && mounted) {
+      _seenIncoming = c.incomingSeq;
+      if (_selectedIndex != 2) {
+        final m = ScaffoldMessenger.of(context);
+        m.hideCurrentSnackBar();
+        m.showSnackBar(
+          SnackBar(
+            content: Text(
+              c.incomingBanner,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+            ),
+            duration: const Duration(seconds: 6),
+            behavior: SnackBarBehavior.floating,
+            action: SnackBarAction(
+              label: 'Открыть',
+              onPressed: () => setState(() => _selectedIndex = 2),
+            ),
+          ),
+        );
+      }
+    }
     if (c.chatOpenRequests != _seenChatOpen && mounted) {
       _seenChatOpen = c.chatOpenRequests;
       c.chatTabVisible = true;
@@ -116,6 +139,12 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     widget.controller.chatTabVisible = _selectedIndex == 2;
+    if (_selectedIndex == 2 && widget.controller.unreadCount > 0) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => widget.controller.clearUnread(),
+      );
+    }
+    final unread = widget.controller.unreadCount;
     final familyName = widget.controller.profile?.familyName ?? 'Моя семья';
     final tabs = [
       MapTab(controller: widget.controller),
@@ -162,24 +191,31 @@ class _HomeShellState extends State<HomeShell> {
       body: IndexedStack(index: _selectedIndex, children: tabs),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
-        onDestinationSelected: (i) => setState(() => _selectedIndex = i),
-        destinations: const [
-          NavigationDestination(
+        onDestinationSelected: (i) {
+          if (i == 2) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          setState(() => _selectedIndex = i);
+        },
+        destinations: [
+          const NavigationDestination(
             icon: Icon(Icons.map_outlined),
             selectedIcon: Icon(Icons.map_rounded),
             label: 'Карта',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.radar_outlined),
             selectedIcon: Icon(Icons.radar_rounded),
             label: 'Зоны',
           ),
           NavigationDestination(
-            icon: Icon(Icons.chat_bubble_outline_rounded),
-            selectedIcon: Icon(Icons.chat_bubble_rounded),
+            icon: Badge(
+              isLabelVisible: unread > 0,
+              label: Text(unread > 99 ? '99+' : '$unread'),
+              child: const Icon(Icons.chat_bubble_outline_rounded),
+            ),
+            selectedIcon: const Icon(Icons.chat_bubble_rounded),
             label: 'Чат',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.settings_outlined),
             selectedIcon: Icon(Icons.settings_rounded),
             label: 'Настройки',

@@ -12,13 +12,13 @@ begin
     add constraint messages_kind_check check (kind in ('text','status','sos','geofence','voice'));
 end $$;
 
--- 2) Голосовые сообщения: короткие записи хранятся прямо в таблице (base64, до ~60 секунд)
+-- 2) Голосовые сообщения: короткие записи хранятся прямо в таблице (base64, до 30 минут)
 create table if not exists public.voice_clips (
   id uuid primary key,
   family_id uuid not null references public.families(id) on delete cascade,
   user_id uuid not null default auth.uid(),
-  duration_ms int not null check (duration_ms between 0 and 120000),
-  data text not null check (char_length(data) between 1 and 900000),
+  duration_ms int not null check (duration_ms between 0 and 1900000),
+  data text not null check (char_length(data) between 1 and 12000000),
   created_at timestamptz not null default now()
 );
 create index if not exists voice_clips_family_idx on public.voice_clips(family_id, created_at);
@@ -34,6 +34,12 @@ create policy voice_clips_insert on public.voice_clips
   with check (user_id = auth.uid() and public.is_family_member(family_id));
 
 grant select, insert on public.voice_clips to authenticated;
+
+-- 2b) Длинные голосовые (до 30 минут): расширяем ограничения (безопасно запускать повторно)
+alter table public.voice_clips drop constraint if exists voice_clips_duration_ms_check;
+alter table public.voice_clips add constraint voice_clips_duration_ms_check check (duration_ms between 0 and 1900000);
+alter table public.voice_clips drop constraint if exists voice_clips_data_check;
+alter table public.voice_clips add constraint voice_clips_data_check check (char_length(data) between 1 and 12000000);
 
 -- 3) Сигналы звонков (WebRTC): offer / answer / candidate / hangup / decline / busy
 create or replace function public.is_family_user(fid uuid, uid uuid)

@@ -38,6 +38,15 @@ class FamilyController extends ChangeNotifier {
   int _chatOpenRequests = 0;
   int get chatOpenRequests => _chatOpenRequests;
   String notifyStatus = '';
+  int unreadCount = 0;
+  int incomingSeq = 0;
+  String incomingBanner = '';
+
+  void clearUnread() {
+    if (unreadCount == 0) return;
+    unreadCount = 0;
+    notifyListeners();
+  }
   CallPhase _lastCallPhase = CallPhase.idle;
   static const int _callNotifId = 2;
 
@@ -128,18 +137,26 @@ class FamilyController extends ChangeNotifier {
       return;
     }
     final n = NotificationService.instance;
+    var anyNew = false;
     for (final e in remote) {
       final m = e.message;
       if (!_notified.add(m.id)) continue;
       if (e.userId == myId) continue;
       if (!_settings.notificationsEnabled) continue;
       if (n.appInForeground && chatTabVisible) continue;
+      unreadCount++;
       final sos = m.kind == MessageKind.sos;
       final body = switch (m.kind) {
         MessageKind.voice => 'Голосовое сообщение',
         MessageKind.sos => m.text,
         _ => m.text,
       };
+      final bannerBody = m.kind == MessageKind.voice
+          ? 'Голосовое сообщение'
+          : m.text;
+      incomingBanner = 'Сообщение от ${m.senderName}: $bannerBody';
+      incomingSeq++;
+      anyNew = true;
       unawaited(
         n.show(
           id: m.id.hashCode & 0x3fffffff,
@@ -150,6 +167,7 @@ class FamilyController extends ChangeNotifier {
         ),
       );
     }
+    if (anyNew) notifyListeners();
   }
 
   /// Голосовые звонки (null без сервера).

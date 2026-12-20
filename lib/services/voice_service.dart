@@ -10,7 +10,8 @@ import 'package:record/record.dart';
 
 import 'cloud_service.dart';
 
-const int kMaxVoiceSeconds = 90;
+// Защитный предел (не показывается): 30 минут.
+const int kMaxVoiceSeconds = 30 * 60;
 
 /// Локальное хранилище файлов голосовых сообщений.
 class VoiceStore {
@@ -84,7 +85,7 @@ class VoiceRecorder extends ChangeNotifier {
       sampleRate: 16000,
       numChannels: 1,
     ),
-    RecordConfig(encoder: AudioEncoder.aacLc, numChannels: 1),
+    RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 32000, numChannels: 1),
   ];
 
   /// Возвращает текст ошибки или null. Не бросает исключений.
