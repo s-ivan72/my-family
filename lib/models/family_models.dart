@@ -1,6 +1,6 @@
 import 'dart:math';
 
-const String appVersionLabel = 'v0.1.4';
+const String appVersionLabel = 'v0.2.0';
 
 String generateInviteCode([Random? random]) {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -19,22 +19,28 @@ class FamilyProfile {
     required this.familyName,
     required this.inviteCode,
     required this.userName,
+    this.familyId,
   });
 
   final String familyName;
   final String inviteCode;
   final String userName;
 
+  /// Идентификатор семьи на сервере. null = локальная (демо) семья без синхронизации.
+  final String? familyId;
+
   Map<String, dynamic> toJson() => {
     'familyName': familyName,
     'inviteCode': inviteCode,
     'userName': userName,
+    'familyId': familyId,
   };
 
   factory FamilyProfile.fromJson(Map<String, dynamic> json) => FamilyProfile(
     familyName: (json['familyName'] as String?) ?? 'Наша семья',
     inviteCode: (json['inviteCode'] as String?) ?? 'FAM123',
     userName: (json['userName'] as String?) ?? 'Я',
+    familyId: json['familyId'] as String?,
   );
 }
 
@@ -49,7 +55,11 @@ class FamilyMember {
     required this.updatedAt,
     required this.isDemo,
     required this.isCurrentUser,
+    this.hasLocation = true,
   });
+
+  /// false, если участник ещё не передавал координаты.
+  final bool hasLocation;
 
   final String id;
   final String name;
@@ -163,8 +173,7 @@ extension MapLayerTypeInfo on MapLayerType {
     MapLayerType.scheme => '© OpenStreetMap contributors',
     MapLayerType.satellite => '© Esri',
     MapLayerType.hybrid => '© Esri',
-    MapLayerType.topo =>
-      '© OpenStreetMap, SRTM | © OpenTopoMap (CC-BY-SA)',
+    MapLayerType.topo => '© OpenStreetMap, SRTM | © OpenTopoMap (CC-BY-SA)',
     MapLayerType.cycle => '© OpenStreetMap, © CyclOSM',
     MapLayerType.streets => '© Esri, HERE, Garmin, OpenStreetMap',
   };

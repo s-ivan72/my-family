@@ -2,11 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import 'screens/home_shell.dart';
 import 'screens/onboarding_screen.dart';
+import 'services/cloud_service.dart';
 import 'state/family_controller.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(MyFamilyApp(controller: FamilyController()..load()));
+  final cloud = await CloudService.tryCreate();
+  runApp(MyFamilyApp(controller: FamilyController(cloud: cloud)..load()));
 }
 
 class MyFamilyApp extends StatelessWidget {

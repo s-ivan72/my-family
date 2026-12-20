@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../models/family_models.dart';
+import '../services/cloud_service.dart';
 import '../state/family_controller.dart';
 
 class OnboardingScreen extends StatefulWidget {
@@ -19,6 +20,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final _joinCodeController = TextEditingController();
   late String _generatedCode;
   bool _isJoinMode = false;
+  bool _busy = false;
 
   @override
   void initState() {
@@ -42,25 +44,49 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ).showSnackBar(SnackBar(content: Text('Код $_generatedCode скопирован')));
   }
 
+  void _showError(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text), duration: const Duration(seconds: 6)),
+    );
+  }
+
   Future<void> _submit() async {
+    if (_busy) return;
     final userName = _userNameController.text.trim();
+    if (userName.isEmpty) {
+      _showError('Введите ваше имя');
+      return;
+    }
     if (_isJoinMode) {
       final code = _joinCodeController.text.trim().toUpperCase();
       if (code.length < 4) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Введите код приглашения (минимум 4 символа)'),
-          ),
-        );
+        _showError('Введите код приглашения (минимум 4 символа)');
         return;
       }
-      await widget.controller.joinByCode(code: code, userName: userName);
-    } else {
-      await widget.controller.createFamily(
-        familyName: _familyNameController.text,
-        userName: userName,
-        inviteCode: _generatedCode,
+    }
+    setState(() => _busy = true);
+    try {
+      if (_isJoinMode) {
+        await widget.controller.joinByCode(
+          code: _joinCodeController.text,
+          userName: userName,
+        );
+      } else {
+        await widget.controller.createFamily(
+          familyName: _familyNameController.text,
+          userName: userName,
+          inviteCode: _generatedCode,
+        );
+      }
+    } on CloudException catch (e) {
+      _showError(e.message);
+    } catch (_) {
+      _showError(
+        'Что-то пошло не так. Проверьте интернет и попробуйте ещё раз.',
       );
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -177,50 +203,62 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           ),
                         ),
                         const SizedBox(height: 16),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: colors.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Код приглашения',
-                                      style: theme.textTheme.labelMedium,
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      _generatedCode,
-                                      style: theme.textTheme.headlineSmall
-                                          ?.copyWith(
-                                            letterSpacing: 3,
-                                            fontWeight: FontWeight.bold,
-                                            color: colors.primary,
-                                          ),
-                                    ),
-                                  ],
+                        if (widget.controller.cloud != null)
+                          Text(
+                            'Код приглашения для близких появится после создания семьи.',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          )
+                        else
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: colors.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Код приглашения',
+                                        style: theme.textTheme.labelMedium,
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        _generatedCode,
+                                        style: theme.textTheme.headlineSmall
+                                            ?.copyWith(
+                                              letterSpacing: 3,
+                                              fontWeight: FontWeight.bold,
+                                              color: colors.primary,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              IconButton(
-                                tooltip: 'Обновить код',
-                                onPressed: () => setState(
-                                  () => _generatedCode = generateInviteCode(),
+                                IconButton(
+                                  tooltip: 'Обновить код',
+                                  onPressed: () => setState(
+                                    () => _generatedCode = generateInviteCode(),
+                                  ),
+                                  icon: const Icon(Icons.refresh_rounded),
                                 ),
-                                icon: const Icon(Icons.refresh_rounded),
-                              ),
-                              IconButton.filledTonal(
-                                tooltip: 'Скопировать код',
-                                onPressed: _copyCode,
-                                icon: const Icon(Icons.copy_rounded, size: 18),
-                              ),
-                            ],
+                                IconButton.filledTonal(
+                                  tooltip: 'Скопировать код',
+                                  onPressed: _copyCode,
+                                  icon: const Icon(
+                                    Icons.copy_rounded,
+                                    size: 18,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
                       ] else ...[
                         TextField(
                           controller: _joinCodeController,
@@ -236,12 +274,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       ],
                       const SizedBox(height: 18),
                       FilledButton.icon(
-                        onPressed: _submit,
-                        icon: Icon(
-                          _isJoinMode
-                              ? Icons.login_rounded
-                              : Icons.check_circle_outline_rounded,
-                        ),
+                        onPressed: _busy ? null : _submit,
+                        icon: _busy
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Icon(
+                                _isJoinMode
+                                    ? Icons.login_rounded
+                                    : Icons.check_circle_outline_rounded,
+                              ),
                         label: Text(
                           _isJoinMode ? 'Войти в семью' : 'Создать семью',
                         ),
@@ -258,7 +304,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
               const SizedBox(height: 14),
               Text(
-                'Локальный прототип ($appVersionLabel): без облачной синхронизации между разными телефонами.',
+                widget.controller.cloud != null
+                    ? 'Версия $appVersionLabel: семья, чат и координаты синхронизируются через интернет. «Быстрый вход» — локальная демо-семья без синхронизации.'
+                    : 'Версия $appVersionLabel: сервер недоступен, работает локальный режим без синхронизации.',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,

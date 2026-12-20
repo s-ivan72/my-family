@@ -25,7 +25,7 @@ class _MapTabState extends State<MapTab> {
   }
 
   void _focusMember(FamilyMember member) {
-    if (_offlineStubMode) return;
+    if (_offlineStubMode || !member.hasLocation) return;
     _mapController.move(LatLng(member.latitude, member.longitude), 15);
   }
 
@@ -119,7 +119,9 @@ class _MapTabState extends State<MapTab> {
                                 userAgentPackageName: 'ru.myfamily.app',
                               ),
                             MarkerLayer(
-                              markers: members.map((m) {
+                              markers: members.where((m) => m.hasLocation).map((
+                                m,
+                              ) {
                                 final markerColor = m.isCurrentUser
                                     ? colors.primary
                                     : Colors.deepOrange;
@@ -307,7 +309,9 @@ class _MapTabState extends State<MapTab> {
                     ],
                   ),
                   subtitle: Text(
-                    '${m.latitude.toStringAsFixed(4)}, ${m.longitude.toStringAsFixed(4)} • обновл. ${formatTimeHm(m.updatedAt)}',
+                    !m.hasLocation
+                        ? 'координаты пока не переданы'
+                        : '${m.latitude.toStringAsFixed(4)}, ${m.longitude.toStringAsFixed(4)} • обновл. ${formatTimeHm(m.updatedAt)}',
                   ),
                   trailing: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -375,7 +379,6 @@ class _OfflineMapStub extends StatelessWidget {
     );
   }
 }
-
 
 class _ZoomButton extends StatelessWidget {
   const _ZoomButton({

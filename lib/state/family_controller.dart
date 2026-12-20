@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:battery_plus/battery_plus.dart';
@@ -6,14 +7,20 @@ import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/family_models.dart';
+import '../services/cloud_service.dart';
 
 class FamilyController extends ChangeNotifier {
-  FamilyController({this.enableDeviceSensors = true});
+  FamilyController({this.enableDeviceSensors = true, this.cloud});
+
+  final CloudService? cloud;
 
   static const _kProfileKey = 'mf_profile_v1';
   static const _kZonesKey = 'mf_zones_v1';
   static const _kMessagesKey = 'mf_messages_v1';
   static const _kSettingsKey = 'mf_settings_v1';
+  static const _kPendingKey = 'mf_pending_v1';
+  static const _pollInterval = Duration(seconds: 4);
+  static const _locationPushEvery = Duration(seconds: 30);
 
   // Красноярск по умолчанию, пока GPS не определил реальную позицию.
   static const double defaultLat = 56.0153;
@@ -36,6 +43,15 @@ class FamilyController extends ChangeNotifier {
   DateTime _lastUpdated = DateTime.now();
   bool _isRefreshingDevice = false;
 
+  // --- синхронизация ---
+  Timer? _pollTimer;
+  bool _polling = false;
+  String? _syncError;
+  DateTime? _lastSyncAt;
+  DateTime? _lastLocationPush;
+  List<CloudMember> _cloudMembers = [];
+  List<ChatMessage> _pending = [];
+
   bool get initialized => _initialized;
   FamilyProfile? get profile => _profile;
   bool get isInFamily => _profile != null;
@@ -51,9 +67,50 @@ class FamilyController extends ChangeNotifier {
   DateTime get lastUpdated => _lastUpdated;
   bool get isRefreshingDevice => _isRefreshingDevice;
 
+  /// Семья хранится на сервере и синхронизируется между телефонами.
+  bool get isSynced => cloud != null && _profile?.familyId != null;
+  String? get syncError => _syncError;
+  DateTime? get lastSyncAt => _lastSyncAt;
+  int get pendingCount => _pending.length;
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
   List<FamilyMember> get members {
     final now = DateTime.now();
     final userName = _profile?.userName ?? 'Я';
+    if (isSynced) {
+      final myId = cloud!.userId;
+      return [
+        FamilyMember(
+          id: 'me',
+          name: '$userName (вы)',
+          role: _hasRealLocation ? 'GPS устройства' : 'По умолчанию',
+          latitude: _currentLat,
+          longitude: _currentLng,
+          batteryLevel: _batteryLevel,
+          updatedAt: _lastUpdated,
+          isDemo: false,
+          isCurrentUser: true,
+        ),
+        for (final m in _cloudMembers.where((m) => m.userId != myId))
+          FamilyMember(
+            id: m.userId,
+            name: m.name,
+            role: 'Участник семьи',
+            latitude: m.lat ?? 0,
+            longitude: m.lng ?? 0,
+            batteryLevel: m.battery,
+            updatedAt: m.updatedAt ?? now,
+            isDemo: false,
+            isCurrentUser: false,
+            hasLocation: m.lat != null && m.lng != null,
+          ),
+      ];
+    }
     return [
       FamilyMember(
         id: 'me',
@@ -123,6 +180,13 @@ class FamilyController extends ChangeNotifier {
       await _saveMessages();
     }
 
+    final pendingRaw = _prefs!.getString(_kPendingKey);
+    if (pendingRaw != null) {
+      _pending = (jsonDecode(pendingRaw) as List<dynamic>)
+          .map((e) => ChatMessage.fromJson(e as Map<String, dynamic>))
+          .toList();
+    }
+
     final settingsRaw = _prefs!.getString(_kSettingsKey);
     if (settingsRaw != null) {
       _settings = AppSettings.fromJson(
@@ -132,6 +196,7 @@ class FamilyController extends ChangeNotifier {
 
     _initialized = true;
     notifyListeners();
+    _startPolling();
 
     if (enableDeviceSensors) {
       await refreshDeviceStatus(requestLocationPermission: false);
@@ -166,7 +231,7 @@ class FamilyController extends ChangeNotifier {
         id: 'welcome_1',
         senderName: 'Моя семья',
         text:
-            'Добро пожаловать в локальный прототип $appVersionLabel! Сообщения, зоны и события SOS сохраняются на этом устройстве.',
+            'Добро пожаловать в «Мою семью» $appVersionLabel! Это локальная (демо) семья: сообщения хранятся только на этом устройстве. Создайте семью или войдите по коду, чтобы общаться с близкими.',
         timestamp: now.subtract(const Duration(minutes: 5)),
         kind: MessageKind.text,
       ),
@@ -177,11 +242,24 @@ class FamilyController extends ChangeNotifier {
     required String familyName,
     required String userName,
     String? inviteCode,
+    bool local = false,
   }) async {
     final cleanFamily = familyName.trim().isEmpty
         ? 'Наша семья'
         : familyName.trim();
     final cleanUser = userName.trim().isEmpty ? 'Иван' : userName.trim();
+    if (!local && cloud != null) {
+      final fam = await cloud!.createFamily(cleanFamily, cleanUser);
+      await _enterFamily(
+        FamilyProfile(
+          familyName: fam.name,
+          inviteCode: fam.inviteCode,
+          userName: cleanUser,
+          familyId: fam.id,
+        ),
+      );
+      return;
+    }
     final code = (inviteCode ?? generateInviteCode()).toUpperCase();
     _profile = FamilyProfile(
       familyName: cleanFamily,
@@ -198,6 +276,18 @@ class FamilyController extends ChangeNotifier {
   }) async {
     final cleanCode = code.trim().toUpperCase();
     final cleanUser = userName.trim().isEmpty ? 'Иван' : userName.trim();
+    if (cloud != null) {
+      final fam = await cloud!.joinFamily(cleanCode, cleanUser);
+      await _enterFamily(
+        FamilyProfile(
+          familyName: fam.name,
+          inviteCode: fam.inviteCode,
+          userName: cleanUser,
+          familyId: fam.id,
+        ),
+      );
+      return;
+    }
     _profile = FamilyProfile(
       familyName: 'Семья ($cleanCode)',
       inviteCode: cleanCode,
@@ -207,19 +297,132 @@ class FamilyController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _enterFamily(FamilyProfile profile) async {
+    _profile = profile;
+    _messages = [];
+    _pending = [];
+    _cloudMembers = [];
+    _syncError = null;
+    _lastLocationPush = null;
+    await _saveProfile();
+    await _saveMessages();
+    await _savePending();
+    notifyListeners();
+    _startPolling();
+  }
+
   Future<void> enterDemoFamily() async {
     await createFamily(
       familyName: 'Тестовая семья',
       userName: 'Иван',
       inviteCode: 'DEMO72',
+      local: true,
     );
   }
 
   Future<void> leaveFamily() async {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    final fid = _profile?.familyId;
+    if (fid != null && cloud != null) {
+      try {
+        await cloud!.leaveFamily(fid);
+      } catch (_) {
+        // Нет связи: выходим локально, запись на сервере останется.
+      }
+    }
     _profile = null;
+    _messages = _defaultMessages();
+    _pending = [];
+    _cloudMembers = [];
+    _syncError = null;
     await _prefs?.remove(_kProfileKey);
+    await _saveMessages();
+    await _savePending();
     notifyListeners();
   }
+
+  // ---------- синхронизация с сервером ----------
+
+  void _startPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    if (!isSynced) return;
+    _pollTimer = Timer.periodic(_pollInterval, (_) => syncNow());
+    unawaited(syncNow());
+  }
+
+  Future<void> syncNow() async {
+    if (!isSynced || _polling) return;
+    _polling = true;
+    final fid = _profile!.familyId!;
+    try {
+      // 1) досылаем неотправленные сообщения
+      for (final msg in List<ChatMessage>.from(_pending)) {
+        await cloud!.sendMessage(
+          id: msg.id,
+          familyId: fid,
+          senderName: msg.senderName,
+          text: msg.text,
+          kind: msg.kind,
+          createdAt: msg.timestamp,
+        );
+        _pending.removeWhere((p) => p.id == msg.id);
+        await _savePending();
+      }
+      // 2) свои координаты
+      final now = DateTime.now();
+      if (_hasRealLocation &&
+          (_lastLocationPush == null ||
+              now.difference(_lastLocationPush!) >= _locationPushEvery)) {
+        await cloud!.pushLocation(
+          familyId: fid,
+          lat: _currentLat,
+          lng: _currentLng,
+          battery: _batteryLevel,
+        );
+        _lastLocationPush = now;
+      }
+      // 3) чат и участники
+      final remote = await cloud!.fetchMessages(fid);
+      final remoteIds = remote.map((e) => e.message.id).toSet();
+      final merged = [
+        ...remote.map((e) => e.message),
+        ..._pending.where((p) => !remoteIds.contains(p.id)),
+      ]..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      _messages = merged;
+      _cloudMembers = await cloud!.fetchMembers(fid);
+      _syncError = null;
+      _lastSyncAt = DateTime.now();
+      await _saveMessages();
+    } on CloudException catch (e) {
+      _syncError = e.message;
+    } catch (_) {
+      _syncError = 'Нет связи с сервером. Сообщения сохранены и уйдут позже.';
+    } finally {
+      _polling = false;
+    }
+    notifyListeners();
+  }
+
+  /// Для серверной семьи сообщение уходит на сервер (при ошибке остаётся
+  /// в очереди и уйдёт позже), для локальной сохраняется на устройстве.
+  Future<void> _addMessage(ChatMessage msg) async {
+    _messages = [..._messages, msg];
+    if (isSynced) {
+      _pending = [..._pending, msg];
+      await _savePending();
+    }
+    await _saveMessages();
+    notifyListeners();
+    if (isSynced) {
+      unawaited(syncNow());
+    }
+  }
+
+  String _newMessageId(String prefix) => isSynced
+      ? newUuid()
+      : '${prefix}_${DateTime.now().microsecondsSinceEpoch}';
 
   Future<void> addZone({
     required String name,
@@ -260,34 +463,31 @@ class FamilyController extends ChangeNotifier {
     final time = formatTimeHm(DateTime.now());
     final sender = _profile?.userName ?? 'Участник';
     final msg = ChatMessage(
-      id: 'geo_${DateTime.now().microsecondsSinceEpoch}',
+      id: _newMessageId('geo'),
       senderName: 'Геозона «${zone.name}»',
       text:
           '$sender $action «${zone.name}» (радиус ${zone.radiusMeters} м) в $time. [Тестовое событие]',
       timestamp: DateTime.now(),
       kind: MessageKind.geofence,
     );
-    _messages = [..._messages, msg];
-    await _saveMessages();
-    notifyListeners();
+    await _addMessage(msg);
   }
 
   Future<void> sendChatMessage(
     String text, {
     MessageKind kind = MessageKind.text,
   }) async {
-    final clean = text.trim();
+    var clean = text.trim();
     if (clean.isEmpty) return;
+    if (clean.length > 2000) clean = clean.substring(0, 2000);
     final msg = ChatMessage(
-      id: 'msg_${DateTime.now().microsecondsSinceEpoch}',
+      id: _newMessageId('msg'),
       senderName: _profile?.userName ?? 'Я',
       text: clean,
       timestamp: DateTime.now(),
       kind: kind,
     );
-    _messages = [..._messages, msg];
-    await _saveMessages();
-    notifyListeners();
+    await _addMessage(msg);
   }
 
   Future<void> triggerSos() async {
@@ -298,16 +498,14 @@ class FamilyController extends ChangeNotifier {
         : 'координаты не определены (ориентир: ${_currentLat.toStringAsFixed(4)}, ${_currentLng.toStringAsFixed(4)})';
     final batteryText = _batteryLevel != null ? ', заряд $_batteryLevel%' : '';
     final msg = ChatMessage(
-      id: 'sos_${now.microsecondsSinceEpoch}',
+      id: _newMessageId('sos'),
       senderName: _profile?.userName ?? 'Я',
       text:
           'СИГНАЛ SOS! Нужна помощь. Время: $time. Координаты: $coordsText$batteryText.',
       timestamp: now,
       kind: MessageKind.sos,
     );
-    _messages = [..._messages, msg];
-    await _saveMessages();
-    notifyListeners();
+    await _addMessage(msg);
   }
 
   Future<void> setBatterySaverMode(bool enabled) async {
@@ -400,6 +598,13 @@ class FamilyController extends ChangeNotifier {
     await _prefs?.setString(
       _kMessagesKey,
       jsonEncode(_messages.map((m) => m.toJson()).toList()),
+    );
+  }
+
+  Future<void> _savePending() async {
+    await _prefs?.setString(
+      _kPendingKey,
+      jsonEncode(_pending.map((m) => m.toJson()).toList()),
     );
   }
 

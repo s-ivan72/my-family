@@ -46,8 +46,22 @@ class _ChatTabState extends State<ChatTab> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
+    final syncError = widget.controller.isSynced
+        ? widget.controller.syncError
+        : null;
+
     return Column(
       children: [
+        if (syncError != null)
+          Container(
+            width: double.infinity,
+            color: colors.errorContainer,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Text(
+              syncError,
+              style: TextStyle(color: colors.onErrorContainer),
+            ),
+          ),
         Expanded(
           child: messages.isEmpty
               ? const Center(child: Text('Сообщений пока нет'))

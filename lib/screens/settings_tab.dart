@@ -46,6 +46,22 @@ class SettingsTab extends StatelessWidget {
                       color: colors.onSurfaceVariant,
                     ),
                   ),
+                  const SizedBox(height: 6),
+                  Text(
+                    !controller.isSynced
+                        ? 'Режим: локальная семья (без синхронизации)'
+                        : controller.syncError != null
+                        ? 'Сервер: ошибка. ' + controller.syncError!
+                        : controller.lastSyncAt == null
+                        ? 'Сервер: подключаемся...'
+                        : 'Сервер: синхронизировано в ' +
+                              formatTimeHm(controller.lastSyncAt!),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: controller.syncError != null
+                          ? colors.error
+                          : colors.onSurfaceVariant,
+                    ),
+                  ),
                   const SizedBox(height: 14),
                   Container(
                     padding: const EdgeInsets.all(12),
