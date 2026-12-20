@@ -23,15 +23,29 @@ class VoiceStore {
 }
 
 /// Запрос разрешения на микрофон. Возвращает текст ошибки или null, если всё хорошо.
-Future<String?> ensureMicPermission() async {
-  var st = await Permission.microphone.status;
-  if (st.isGranted) return null;
-  st = await Permission.microphone.request();
-  if (st.isGranted) return null;
-  if (st.isPermanentlyDenied) {
-    return 'Доступ к микрофону запрещён. Разрешите его в настройках телефона: Приложения → Моя семья → Разрешения → Микрофон.';
+/// [log] получает технические шаги для экрана диагностики.
+Future<String?> ensureMicPermission([void Function(String)? log0]) async {
+  void log(String t) => log0?.call(t);
+  try {
+    var st = await Permission.microphone.status.timeout(
+      const Duration(seconds: 8),
+    );
+    log('Разрешение микрофона: статус=$st');
+    if (st.isGranted) return null;
+    log('Показываю системный запрос микрофона…');
+    st = await Permission.microphone.request().timeout(
+      const Duration(seconds: 60),
+    );
+    log('Ответ на запрос микрофона: $st');
+    if (st.isGranted) return null;
+    if (st.isPermanentlyDenied) {
+      return 'Доступ к микрофону запрещён. Разрешите его в настройках телефона: Приложения → Моя семья → Разрешения → Микрофон.';
+    }
+    return 'Нужен доступ к микрофону. Нажмите на микрофон ещё раз и выберите «Разрешить».';
+  } catch (e) {
+    log('permission_handler сбой: $e; пробую запрос через плагин записи');
+    return null; // пусть решает сам плагин записи (hasPermission в start)
   }
-  return 'Нужен доступ к микрофону. Нажмите на микрофон ещё раз и выберите «Разрешить».';
 }
 
 class VoiceRecorder extends ChangeNotifier {
@@ -41,30 +55,76 @@ class VoiceRecorder extends ChangeNotifier {
   bool _recording = false;
   Duration _elapsed = Duration.zero;
 
+  /// Журнал последней попытки (показывается на экране).
+  final List<String> diagLog = [];
+  String get diag => diagLog.join('\n');
+  void _d(String t) {
+    final n = DateTime.now();
+    final ts = '${n.minute.toString().padLeft(2, '0')}:${n.second.toString().padLeft(2, '0')}';
+    diagLog.add('$ts $t');
+    if (diagLog.length > 12) diagLog.removeAt(0);
+    notifyListeners();
+  }
+
+  void resetDiag() {
+    diagLog.clear();
+    notifyListeners();
+  }
+
   bool get recording => _recording;
   Duration get elapsed => _elapsed;
 
   /// Автоостановка по лимиту длины: вызывается с готовым результатом.
   void Function(String path, int durationMs)? onLimit;
 
-  /// Возвращает текст ошибки или null.
+  static const _configs = <RecordConfig>[
+    RecordConfig(
+      encoder: AudioEncoder.aacLc,
+      bitRate: 24000,
+      sampleRate: 16000,
+      numChannels: 1,
+    ),
+    RecordConfig(encoder: AudioEncoder.aacLc, numChannels: 1),
+  ];
+
+  /// Возвращает текст ошибки или null. Не бросает исключений.
   Future<String?> start() async {
     if (_recording) return null;
-    final err = await ensureMicPermission();
-    if (err != null) return err;
     try {
+      _d('Старт записи (Android API/плагин record 7.x)');
+      final err = await ensureMicPermission(_d);
+      if (err != null) return err;
+      bool? has;
+      try {
+        has = await _rec.hasPermission().timeout(const Duration(seconds: 60));
+        _d('record.hasPermission=$has');
+      } catch (e) {
+        _d('record.hasPermission сбой: $e');
+      }
+      if (has == false) {
+        return 'Нужен доступ к микрофону. Нажмите на микрофон ещё раз и выберите «Разрешить».';
+      }
       final dir = await getTemporaryDirectory();
       final path =
           '${dir.path}/rec_${DateTime.now().microsecondsSinceEpoch}.m4a';
-      await _rec.start(
-        const RecordConfig(
-          encoder: AudioEncoder.aacLc,
-          bitRate: 24000,
-          sampleRate: 16000,
-          numChannels: 1,
-        ),
-        path: path,
-      );
+      _d('Файл: $path');
+      Object? lastErr;
+      var ok = false;
+      for (var i = 0; i < _configs.length && !ok; i++) {
+        try {
+          await _rec
+              .start(_configs[i], path: path)
+              .timeout(const Duration(seconds: 15));
+          final isRec = await _rec.isRecording();
+          _d('Конфиг ${i + 1}: start выполнен, isRecording=$isRec');
+          ok = isRec;
+          if (!isRec) lastErr = 'isRecording=false после start';
+        } catch (e) {
+          lastErr = e;
+          _d('Конфиг ${i + 1} сбой: $e');
+        }
+      }
+      if (!ok) return 'Не удалось начать запись звука: $lastErr';
       _recording = true;
       _startedAt = DateTime.now();
       _elapsed = Duration.zero;
@@ -80,7 +140,7 @@ class VoiceRecorder extends ChangeNotifier {
     } catch (e) {
       _recording = false;
       _tick?.cancel();
-      notifyListeners();
+      _d('Исключение: $e');
       return 'Не удалось начать запись звука: $e';
     }
   }
@@ -101,9 +161,12 @@ class VoiceRecorder extends ChangeNotifier {
       final path = await _rec.stop();
       if (path == null) return null;
       final f = File(path);
-      if (!await f.exists() || await f.length() < 200) return null;
+      final size = await f.exists() ? await f.length() : -1;
+      _d('Остановлено: $ms мс, файл $size байт');
+      if (size < 200) return null;
       return (path: path, durationMs: ms);
-    } catch (_) {
+    } catch (e) {
+      _d('stop сбой: $e');
       return null;
     }
   }

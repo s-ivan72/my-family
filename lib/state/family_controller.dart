@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/family_models.dart';
 import '../services/call_service.dart';
 import '../services/cloud_service.dart';
+import '../services/notification_service.dart';
 import '../services/voice_service.dart';
 
 class FamilyController extends ChangeNotifier {
@@ -29,6 +30,127 @@ class FamilyController extends ChangeNotifier {
   }
 
   final CloudService? cloud;
+
+  // --- уведомления ---
+  final Set<String> _notified = {};
+  bool _notifyBaselineDone = false;
+  bool chatTabVisible = false;
+  int _chatOpenRequests = 0;
+  int get chatOpenRequests => _chatOpenRequests;
+  String notifyStatus = '';
+  CallPhase _lastCallPhase = CallPhase.idle;
+  static const int _callNotifId = 2;
+
+  /// Нажатие на уведомление: открыть чат.
+  void requestOpenChat() {
+    _chatOpenRequests++;
+    notifyListeners();
+  }
+
+  Future<void> _initNotifications() async {
+    if (cloud == null) return;
+    final n = NotificationService.instance;
+    n.onTap = (_) => requestOpenChat();
+    await n.init();
+    if (n.launchPayload != null) {
+      n.launchPayload = null;
+      requestOpenChat();
+    }
+    calls?.addListener(_onCallPhase);
+  }
+
+  void _onCallPhase() {
+    final c = calls;
+    if (c == null) return;
+    final ph = c.phase;
+    if (ph == _lastCallPhase) return;
+    final n = NotificationService.instance;
+    if (ph == CallPhase.incoming && _settings.notificationsEnabled) {
+      if (!n.appInForeground) {
+        unawaited(
+          n.show(
+            id: _callNotifId,
+            title: 'Входящий звонок',
+            body: '${c.peerName} звонит вам в «Моя семья»',
+            payload: 'call',
+            urgent: true,
+          ),
+        );
+      }
+    } else if (_lastCallPhase == CallPhase.incoming) {
+      unawaited(n.cancel(_callNotifId));
+    }
+    _lastCallPhase = ph;
+  }
+
+  /// Применяет настройки уведомлений и фоновой службы.
+  Future<void> applyNotificationSettings({bool askPermission = false}) async {
+    if (cloud == null || !isSynced) return;
+    final n = NotificationService.instance;
+    await n.init();
+    if (_settings.notificationsEnabled || _settings.keepAlive) {
+      if (askPermission) await n.requestPermission();
+    }
+    final enabled = await n.areEnabled();
+    notifyStatus = enabled
+        ? ''
+        : 'Уведомления запрещены в настройках телефона (Приложения → Моя семья → Уведомления).';
+    if (_settings.keepAlive) {
+      await n.startKeepAlive();
+      if (n.lastDiag.isNotEmpty) notifyStatus = n.lastDiag;
+    } else {
+      await n.stopKeepAlive();
+    }
+    notifyListeners();
+  }
+
+  Future<void> setNotificationsEnabled(bool v) async {
+    _settings = _settings.copyWith(notificationsEnabled: v);
+    await _saveSettings();
+    notifyListeners();
+    await applyNotificationSettings(askPermission: v);
+  }
+
+  Future<void> setKeepAlive(bool v) async {
+    _settings = _settings.copyWith(keepAlive: v);
+    await _saveSettings();
+    notifyListeners();
+    await applyNotificationSettings(askPermission: v);
+  }
+
+  /// Уведомления о новых сообщениях других участников (без дублей).
+  void _notifyNew(List<CloudMessage> remote) {
+    final myId = cloud?.userId;
+    if (!_notifyBaselineDone) {
+      // Первая загрузка после запуска: старые сообщения не озвучиваем.
+      _notified.addAll(remote.map((e) => e.message.id));
+      _notifyBaselineDone = true;
+      return;
+    }
+    final n = NotificationService.instance;
+    for (final e in remote) {
+      final m = e.message;
+      if (!_notified.add(m.id)) continue;
+      if (e.userId == myId) continue;
+      if (!_settings.notificationsEnabled) continue;
+      if (n.appInForeground && chatTabVisible) continue;
+      final sos = m.kind == MessageKind.sos;
+      final body = switch (m.kind) {
+        MessageKind.voice => 'Голосовое сообщение',
+        MessageKind.sos => m.text,
+        _ => m.text,
+      };
+      unawaited(
+        n.show(
+          id: m.id.hashCode & 0x3fffffff,
+          title: sos ? 'SOS от ${m.senderName}' : m.senderName,
+          body: body,
+          payload: 'chat',
+          urgent: sos,
+        ),
+      );
+    }
+  }
 
   /// Голосовые звонки (null без сервера).
   CallService? calls;
@@ -217,6 +339,7 @@ class FamilyController extends ChangeNotifier {
     }
 
     _initialized = true;
+    await _initNotifications();
     notifyListeners();
     _startPolling();
 
@@ -344,6 +467,9 @@ class FamilyController extends ChangeNotifier {
 
   Future<void> leaveFamily() async {
     _pollTimer?.cancel();
+    _notifyBaselineDone = false;
+    _notified.clear();
+    unawaited(NotificationService.instance.stopKeepAlive());
     _pollTimer = null;
     calls?.stop();
     final fid = _profile?.familyId;
@@ -375,6 +501,7 @@ class FamilyController extends ChangeNotifier {
       return;
     }
     calls?.start();
+    unawaited(applyNotificationSettings(askPermission: true));
     _pollTimer = Timer.periodic(_pollInterval, (_) => syncNow());
     unawaited(syncNow());
   }
@@ -438,6 +565,7 @@ class FamilyController extends ChangeNotifier {
       }
       // 3) чат и участники
       final remote = await cloud!.fetchMessages(fid);
+      _notifyNew(remote);
       final remoteIds = remote.map((e) => e.message.id).toSet();
       final merged = [
         ...remote.map((e) => e.message),

@@ -54,20 +54,35 @@ class _ChatTabState extends State<ChatTab> {
   }
 
   Future<void> _startRecording() async {
+    // Первая строка диагностики ставится синхронно: видно, что нажатие дошло.
+    _recorder.resetDiag();
+    _recorder.diagLog.add('Нажатие на микрофон получено');
+    setState(() {});
     if (_starting || _recorder.recording) return;
     if (!widget.controller.isSynced) {
+      _recorder.diagLog.add(
+        'Голосовые работают только в семье на сервере (не в демо-семье)',
+      );
       _toast(
         'Голосовые сообщения работают в семье на сервере (не в демо-семье).',
       );
+      setState(() {});
       return;
     }
     setState(() => _starting = true);
     try {
       final err = await _recorder.start();
       if (err != null) {
-        final perm = await Permission.microphone.status;
+        _recorder.diagLog.add('ОШИБКА: $err');
+        var perm = PermissionStatus.denied;
+        try {
+          perm = await Permission.microphone.status;
+        } catch (_) {}
         _toast(err, settings: perm.isPermanentlyDenied || perm.isRestricted);
       }
+    } catch (e) {
+      _recorder.diagLog.add('ОШИБКА (исключение): $e');
+      _toast('Ошибка записи: $e');
     } finally {
       if (mounted) setState(() => _starting = false);
     }
@@ -196,6 +211,30 @@ class _ChatTabState extends State<ChatTab> {
             ),
           ),
         ),
+        if (_recorder.diagLog.isNotEmpty)
+          Container(
+            key: const Key('voice_diag'),
+            width: double.infinity,
+            color: colors.surfaceContainerHighest,
+            padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text(
+                    'Диагностика записи:\n${_recorder.diag}',
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: 'Скрыть',
+                  onPressed: _recorder.resetDiag,
+                  icon: const Icon(Icons.close, size: 18),
+                ),
+              ],
+            ),
+          ),
         if (_recorder.recording)
           Container(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
@@ -255,12 +294,24 @@ class _ChatTabState extends State<ChatTab> {
                     icon: const Icon(Icons.send_rounded),
                   )
                 else
-                  IconButton.filled(
-                    key: const Key('voice_record'),
-                    tooltip: 'Записать голосовое сообщение',
-                    iconSize: 28,
-                    onPressed: _starting ? null : _startRecording,
-                    icon: const Icon(Icons.mic_rounded),
+                  Material(
+                    color: _starting ? Colors.grey : colors.primary,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      key: const Key('voice_record'),
+                      customBorder: const CircleBorder(),
+                      onTap: _startRecording,
+                      onLongPress: _startRecording,
+                      child: SizedBox(
+                        width: 52,
+                        height: 52,
+                        child: Icon(
+                          Icons.mic_rounded,
+                          size: 28,
+                          color: colors.onPrimary,
+                        ),
+                      ),
+                    ),
                   ),
               ],
             ),

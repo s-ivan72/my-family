@@ -26,11 +26,29 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     widget.controller.calls?.addListener(_onCallChanged);
+    widget.controller.addListener(_onControllerChanged);
+    _seenChatOpen = widget.controller.chatOpenRequests;
+    // Приложение запущено нажатием на уведомление: открываем чат.
+    if (_seenChatOpen > 0) _selectedIndex = 2;
+    widget.controller.chatTabVisible = _selectedIndex == 2;
+  }
+
+  int _seenChatOpen = 0;
+
+  void _onControllerChanged() {
+    final c = widget.controller;
+    if (c.chatOpenRequests != _seenChatOpen && mounted) {
+      _seenChatOpen = c.chatOpenRequests;
+      c.chatTabVisible = true;
+      setState(() => _selectedIndex = 2);
+    }
   }
 
   @override
   void dispose() {
     widget.controller.calls?.removeListener(_onCallChanged);
+    widget.controller.removeListener(_onControllerChanged);
+    widget.controller.chatTabVisible = false;
     super.dispose();
   }
 
@@ -97,6 +115,7 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
+    widget.controller.chatTabVisible = _selectedIndex == 2;
     final familyName = widget.controller.profile?.familyName ?? 'Моя семья';
     final tabs = [
       MapTab(controller: widget.controller),

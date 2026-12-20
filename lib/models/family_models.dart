@@ -1,6 +1,6 @@
 import 'dart:math';
 
-const String appVersionLabel = 'v0.3.1';
+const String appVersionLabel = 'v0.3.2';
 
 String generateInviteCode([Random? random]) {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -222,21 +222,29 @@ class AppSettings {
     this.batterySaverMode = false,
     this.seniorSimpleMode = false,
     this.mapLayer = MapLayerType.scheme,
+    this.notificationsEnabled = true,
+    this.keepAlive = true,
   });
 
   final bool batterySaverMode;
   final bool seniorSimpleMode;
   final MapLayerType mapLayer;
+  final bool notificationsEnabled;
+  final bool keepAlive;
 
   AppSettings copyWith({
     bool? batterySaverMode,
     bool? seniorSimpleMode,
     MapLayerType? mapLayer,
+    bool? notificationsEnabled,
+    bool? keepAlive,
   }) {
     return AppSettings(
       batterySaverMode: batterySaverMode ?? this.batterySaverMode,
       seniorSimpleMode: seniorSimpleMode ?? this.seniorSimpleMode,
       mapLayer: mapLayer ?? this.mapLayer,
+      notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
+      keepAlive: keepAlive ?? this.keepAlive,
     );
   }
 
@@ -244,6 +252,8 @@ class AppSettings {
     'batterySaverMode': batterySaverMode,
     'seniorSimpleMode': seniorSimpleMode,
     'mapLayer': mapLayer.name,
+    'notificationsEnabled': notificationsEnabled,
+    'keepAlive': keepAlive,
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
@@ -253,5 +263,7 @@ class AppSettings {
       (l) => l.name == json['mapLayer'],
       orElse: () => MapLayerType.scheme,
     ),
+    notificationsEnabled: (json['notificationsEnabled'] as bool?) ?? true,
+    keepAlive: (json['keepAlive'] as bool?) ?? true,
   );
 }

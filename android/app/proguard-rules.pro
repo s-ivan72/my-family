@@ -1,0 +1,7 @@
+-keep class com.dexterous.** { *; }
+-keep class com.baseflow.permissionhandler.** { *; }
+-keep class com.llfbandit.record.** { *; }
+-keep class xyz.luan.audioplayers.** { *; }
+-keep class com.cloudwebrtc.webrtc.** { *; }
+-keep class org.webrtc.** { *; }
+-keepattributes *Annotation*,Signature,InnerClasses

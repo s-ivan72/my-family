@@ -117,6 +117,30 @@ class SettingsTab extends StatelessWidget {
                 value: settings.batterySaverMode,
                 onChanged: controller.setBatterySaverMode,
               ),
+              if (controller.isSynced) ...[
+                const Divider(height: 1),
+                SwitchListTile(
+                  key: const Key('notif_switch'),
+                  title: const Text('Уведомления о сообщениях и звонках'),
+                  subtitle: const Text(
+                    'Всплывающее уведомление с именем и текстом, пока приложение работает',
+                  ),
+                  value: settings.notificationsEnabled,
+                  onChanged: controller.setNotificationsEnabled,
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  key: const Key('keepalive_switch'),
+                  title: const Text('Работать в фоне («Семья на связи»)'),
+                  subtitle: Text(
+                    controller.notifyStatus.isNotEmpty
+                        ? controller.notifyStatus
+                        : 'Постоянное тихое уведомление, чтобы телефон не усыплял приложение. Если приложение закрыть смахиванием или его выгрузит система, уведомлений не будет.',
+                  ),
+                  value: settings.keepAlive,
+                  onChanged: controller.setKeepAlive,
+                ),
+              ],
               const Divider(height: 1),
               SwitchListTile(
                 secondary: const Icon(Icons.text_increase_rounded),
