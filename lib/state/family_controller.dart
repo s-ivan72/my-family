@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:battery_plus/battery_plus.dart';
 import 'package:flutter/foundation.dart';
@@ -7,12 +8,31 @@ import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/family_models.dart';
+import '../services/call_service.dart';
 import '../services/cloud_service.dart';
+import '../services/voice_service.dart';
 
 class FamilyController extends ChangeNotifier {
-  FamilyController({this.enableDeviceSensors = true, this.cloud});
+  FamilyController({this.enableDeviceSensors = true, this.cloud}) {
+    if (cloud != null) {
+      calls = CallService(
+        cloud: cloud!,
+        familyId: () => isSynced ? _profile!.familyId : null,
+        nameOf: (uid) {
+          for (final m in _cloudMembers) {
+            if (m.userId == uid) return m.name;
+          }
+          return 'Участник семьи';
+        },
+      );
+    }
+  }
 
   final CloudService? cloud;
+
+  /// Голосовые звонки (null без сервера).
+  CallService? calls;
+  final VoicePlayback voicePlayback = VoicePlayback();
 
   static const _kProfileKey = 'mf_profile_v1';
   static const _kZonesKey = 'mf_zones_v1';
@@ -76,6 +96,8 @@ class FamilyController extends ChangeNotifier {
   @override
   void dispose() {
     _pollTimer?.cancel();
+    calls?.dispose();
+    voicePlayback.dispose();
     super.dispose();
   }
 
@@ -323,6 +345,7 @@ class FamilyController extends ChangeNotifier {
   Future<void> leaveFamily() async {
     _pollTimer?.cancel();
     _pollTimer = null;
+    calls?.stop();
     final fid = _profile?.familyId;
     if (fid != null && cloud != null) {
       try {
@@ -347,7 +370,11 @@ class FamilyController extends ChangeNotifier {
   void _startPolling() {
     _pollTimer?.cancel();
     _pollTimer = null;
-    if (!isSynced) return;
+    if (!isSynced) {
+      calls?.stop();
+      return;
+    }
+    calls?.start();
     _pollTimer = Timer.periodic(_pollInterval, (_) => syncNow());
     unawaited(syncNow());
   }
@@ -359,6 +386,32 @@ class FamilyController extends ChangeNotifier {
     try {
       // 1) досылаем неотправленные сообщения
       for (final msg in List<ChatMessage>.from(_pending)) {
+        if (msg.kind == MessageKind.voice) {
+          final f = await VoiceStore.fileFor(msg.id);
+          if (!await f.exists()) {
+            _pending.removeWhere((p) => p.id == msg.id);
+            await _savePending();
+            continue;
+          }
+          try {
+            await cloud!.sendVoiceMessage(
+              id: msg.id,
+              familyId: fid,
+              senderName: msg.senderName,
+              durationMs: int.tryParse(msg.text) ?? 0,
+              base64Data: base64Encode(await f.readAsBytes()),
+              createdAt: msg.timestamp,
+            );
+            _pending.removeWhere((p) => p.id == msg.id);
+            await _savePending();
+          } on CloudException catch (e) {
+            _syncError = e.message;
+            if (e.message == kCallsSchemaMissing) {
+              // Сообщение останется в очереди, остальные не блокируем.
+            }
+          }
+          continue;
+        }
         await cloud!.sendMessage(
           id: msg.id,
           familyId: fid,
@@ -392,7 +445,7 @@ class FamilyController extends ChangeNotifier {
       ]..sort((a, b) => a.timestamp.compareTo(b.timestamp));
       _messages = merged;
       _cloudMembers = await cloud!.fetchMembers(fid);
-      _syncError = null;
+      if (!_pending.any((p) => p.kind == MessageKind.voice)) _syncError = null;
       _lastSyncAt = DateTime.now();
       await _saveMessages();
     } on CloudException catch (e) {
@@ -489,6 +542,35 @@ class FamilyController extends ChangeNotifier {
     );
     await _addMessage(msg);
   }
+
+  bool isPending(String id) => _pending.any((p) => p.id == id);
+
+  /// Голосовое сообщение: только для семьи на сервере. Возвращает текст ошибки или null.
+  Future<String?> sendVoiceMessage(String tempPath, int durationMs) async {
+    if (!isSynced) {
+      return 'Голосовые сообщения работают в семье на сервере (не в демо-семье).';
+    }
+    if (durationMs < 700) return 'Слишком коротко. Удерживайте кнопку дольше.';
+    final id = newUuid();
+    try {
+      final target = await VoiceStore.fileFor(id);
+      await File(tempPath).copy(target.path);
+      await File(tempPath).delete();
+    } catch (_) {
+      return 'Не удалось сохранить запись.';
+    }
+    final msg = ChatMessage(
+      id: id,
+      senderName: _profile?.userName ?? 'Я',
+      text: durationMs.toString(),
+      timestamp: DateTime.now(),
+      kind: MessageKind.voice,
+    );
+    await _addMessage(msg);
+    return null;
+  }
+
+  Future<String> fetchVoiceData(String id) => cloud!.fetchVoiceData(id);
 
   Future<void> triggerSos() async {
     final now = DateTime.now();

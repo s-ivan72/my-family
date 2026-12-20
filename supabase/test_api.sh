@@ -22,4 +22,17 @@ echo "6) C читает чат (ожидается []):"; rest "$TC" GET "messag
 echo "7) C пишет в чужую семью (ожидается ошибка RLS):"; rest "$TC" POST messages "{\"family_id\":\"$FID\",\"sender_name\":\"X\",\"body\":\"хак\"}"; echo
 echo "8) B отправляет координаты:"; rest "$TB" POST "locations?on_conflict=family_id,user_id" "{\"family_id\":\"$FID\",\"user_id\":\"$UB\",\"lat\":56.01,\"lng\":92.89,\"battery\":80}" 'resolution=merge-duplicates,return=representation'; echo
 echo "9) A читает участников и координаты:"; rest "$TA" GET "family_members?family_id=eq.$FID&select=display_name"; echo; rest "$TA" GET "locations?family_id=eq.$FID&select=lat,lng,battery"; echo
+# ---- Звонки и голосовые сообщения (нужен schema_calls.sql) ----
+echo "10) B -> A: сигнал звонка (offer):"; CALL=$(python3 -c 'import uuid;print(uuid.uuid4())'); UA=$(uid "$A")
+rest "$TB" POST call_signals "{\"family_id\":\"$FID\",\"call_id\":\"$CALL\",\"to_user\":\"$UA\",\"type\":\"offer\",\"payload\":\"{}\"}" return=minimal; echo "(пусто = успех)"
+echo "11) A видит входящий offer (ожидается 1 запись):"; rest "$TA" GET "call_signals?to_user=eq.$UA&select=type,from_user"; echo
+echo "12) C читает сигналы (ожидается []):"; rest "$TC" GET "call_signals?select=type"; echo
+echo "13) C шлёт сигнал в чужую семью (ожидается ошибка RLS):"; rest "$TC" POST call_signals "{\"family_id\":\"$FID\",\"call_id\":\"$CALL\",\"to_user\":\"$UA\",\"type\":\"offer\"}"; echo
+echo "14) B подделывает отправителя (ожидается ошибка RLS):"; rest "$TB" POST call_signals "{\"family_id\":\"$FID\",\"call_id\":\"$CALL\",\"from_user\":\"$UA\",\"to_user\":\"$UB\",\"type\":\"offer\"}"; echo
+echo "15) server_time:"; rpc "$TA" server_time '{}'; echo
+echo "16) A отправляет голосовое (clip + сообщение kind=voice):"; VID=$(python3 -c 'import uuid;print(uuid.uuid4())')
+rest "$TA" POST voice_clips "{\"id\":\"$VID\",\"family_id\":\"$FID\",\"duration_ms\":1000,\"data\":\"AAAA\"}" return=minimal
+rest "$TA" POST messages "{\"id\":\"$VID\",\"family_id\":\"$FID\",\"sender_name\":\"Иван\",\"body\":\"1000\",\"kind\":\"voice\"}" return=minimal; echo "(пусто = успех)"
+echo "17) B читает голосовое (ожидается 1 запись):"; rest "$TB" GET "voice_clips?id=eq.$VID&select=duration_ms"; echo
+echo "18) C читает голосовое (ожидается []):"; rest "$TC" GET "voice_clips?id=eq.$VID&select=duration_ms"; echo
 echo "Готово. Тестовые анонимные пользователи и семья остались в базе (можно удалить в Table Editor)."

@@ -313,20 +313,46 @@ class _MapTabState extends State<MapTab> {
                         ? 'координаты пока не переданы'
                         : '${m.latitude.toStringAsFixed(4)}, ${m.longitude.toStringAsFixed(4)} • обновл. ${formatTimeHm(m.updatedAt)}',
                   ),
-                  trailing: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
-                        Icons.battery_std_rounded,
-                        color: batteryColor,
-                        size: 20,
-                      ),
-                      Text(
-                        batteryText,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: batteryColor,
+                      if (!m.isCurrentUser &&
+                          !m.isDemo &&
+                          controller.calls != null)
+                        IconButton.filledTonal(
+                          key: Key('call_${m.id}'),
+                          tooltip: 'Позвонить',
+                          icon: const Icon(Icons.call_rounded),
+                          onPressed: () async {
+                            final messenger = ScaffoldMessenger.of(context);
+                            final err = await controller.calls!.startCall(
+                              m.id,
+                              m.name,
+                            );
+                            if (err != null) {
+                              messenger.showSnackBar(
+                                SnackBar(content: Text(err)),
+                              );
+                            }
+                          },
                         ),
+                      const SizedBox(width: 6),
+                      Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.battery_std_rounded,
+                            color: batteryColor,
+                            size: 20,
+                          ),
+                          Text(
+                            batteryText,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: batteryColor,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),

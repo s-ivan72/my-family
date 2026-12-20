@@ -1,6 +1,6 @@
 import 'dart:math';
 
-const String appVersionLabel = 'v0.2.0';
+const String appVersionLabel = 'v0.3.0';
 
 String generateInviteCode([Random? random]) {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -113,7 +113,7 @@ class GeofenceZone {
   );
 }
 
-enum MessageKind { text, status, sos, geofence }
+enum MessageKind { text, status, sos, geofence, voice }
 
 class ChatMessage {
   const ChatMessage({

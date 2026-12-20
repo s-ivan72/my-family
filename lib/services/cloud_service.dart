@@ -9,6 +9,30 @@ const String kSupabaseUrl = 'https://fpscwdqevfeqpctzzlfb.supabase.co';
 const String kSupabaseAnonKey =
     'sb_publishable_hlAQoxDFcDBVB2QFaGrUAg_LOPc_OWr';
 
+const String kCallsSchemaMissing =
+    'На сервере не выполнен schema_calls.sql: звонки и голосовые сообщения пока недоступны. Выполните этот файл в Supabase (SQL Editor → New query → Run).';
+
+class CallSignal {
+  const CallSignal({
+    required this.id,
+    required this.familyId,
+    required this.callId,
+    required this.fromUser,
+    required this.toUser,
+    required this.type,
+    required this.payload,
+    required this.createdAt,
+  });
+  final String id;
+  final String familyId;
+  final String callId;
+  final String fromUser;
+  final String toUser;
+  final String type;
+  final String payload;
+  final DateTime createdAt;
+}
+
 /// Ошибка с готовым русским текстом для пользователя.
 class CloudException implements Exception {
   CloudException(this.message);
@@ -70,7 +94,10 @@ class CloudService {
   /// Возвращает null, если инициализация не удалась (приложение работает локально).
   static Future<CloudService?> tryCreate() async {
     try {
-      await Supabase.initialize(url: kSupabaseUrl, publishableKey: kSupabaseAnonKey);
+      await Supabase.initialize(
+        url: kSupabaseUrl,
+        publishableKey: kSupabaseAnonKey,
+      );
       return CloudService._(Supabase.instance.client);
     } catch (_) {
       return null;
@@ -99,6 +126,12 @@ class CloudService {
       }
       if (m.contains('name_required')) {
         throw CloudException('Введите ваше имя.');
+      }
+      if (m.contains('call_signals') ||
+          m.contains('voice_clips') ||
+          m.contains('server_time') ||
+          m.contains('messages_kind_check')) {
+        throw CloudException(kCallsSchemaMissing);
       }
       if (e.code == 'PGRST202' ||
           e.code == '42P01' ||
@@ -260,5 +293,101 @@ class CloudService {
       'battery': battery,
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     }, onConflict: 'family_id,user_id');
+  });
+
+  // ---------- звонки и голосовые сообщения (schema_calls.sql) ----------
+
+  Future<DateTime> serverTime() => _guard(() async {
+    await ensureSignedIn();
+    final res = await _client.rpc('server_time');
+    return DateTime.parse(res as String);
+  });
+
+  Future<void> sendSignal({
+    required String familyId,
+    required String callId,
+    required String toUser,
+    required String type,
+    String payload = '',
+  }) => _guard(() async {
+    await ensureSignedIn();
+    await _client.from('call_signals').insert({
+      'family_id': familyId,
+      'call_id': callId,
+      'to_user': toUser,
+      'type': type,
+      'payload': payload,
+    });
+  });
+
+  /// Сигналы, адресованные мне, начиная с [since] (по времени сервера).
+  Future<List<CallSignal>> fetchSignals(String familyId, DateTime since) =>
+      _guard(() async {
+        await ensureSignedIn();
+        final rows = await _client
+            .from('call_signals')
+            .select()
+            .eq('family_id', familyId)
+            .eq('to_user', userId!)
+            .gte('created_at', since.toUtc().toIso8601String())
+            .order('created_at', ascending: true)
+            .limit(200);
+        return (rows as List).map((e) {
+          final m = Map<String, dynamic>.from(e as Map);
+          return CallSignal(
+            id: m['id'] as String,
+            familyId: m['family_id'] as String,
+            callId: m['call_id'] as String,
+            fromUser: m['from_user'] as String,
+            toUser: m['to_user'] as String,
+            type: m['type'] as String,
+            payload: (m['payload'] as String?) ?? '',
+            createdAt: DateTime.parse(m['created_at'] as String),
+          );
+        }).toList();
+      });
+
+  Future<void> sendVoiceMessage({
+    required String id,
+    required String familyId,
+    required String senderName,
+    required int durationMs,
+    required String base64Data,
+    required DateTime createdAt,
+  }) => _guard(() async {
+    await ensureSignedIn();
+    await _client
+        .from('voice_clips')
+        .upsert(
+          {
+            'id': id,
+            'family_id': familyId,
+            'duration_ms': durationMs,
+            'data': base64Data,
+          },
+          onConflict: 'id',
+          ignoreDuplicates: true,
+        );
+    await sendMessage(
+      id: id,
+      familyId: familyId,
+      senderName: senderName,
+      text: durationMs.toString(),
+      kind: MessageKind.voice,
+      createdAt: createdAt,
+    );
+  });
+
+  Future<String> fetchVoiceData(String id) => _guard(() async {
+    await ensureSignedIn();
+    final row = await _client
+        .from('voice_clips')
+        .select('data')
+        .eq('id', id)
+        .maybeSingle();
+    if (row == null) {
+      throw CloudException('Голосовое сообщение не найдено на сервере.');
+    }
+    return row['data'] as String;
   });
 }

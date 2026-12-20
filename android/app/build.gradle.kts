@@ -22,10 +22,18 @@ android {
         targetSdk = 34
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Для сборки APK под одну архитектуру (иначе в APK попадают .so всех ABI от WebRTC).
     }
 
     packaging {
         jniLibs {
+            // Для APK под одну архитектуру (MF_ONLY_ABI=arm64-v8a) убираем .so остальных ABI от WebRTC.
+            val onlyAbi = System.getenv("MF_ONLY_ABI")
+            if (!onlyAbi.isNullOrBlank()) {
+                listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+                    .filter { it != onlyAbi }
+                    .forEach { excludes += "lib/$it/**" }
+            }
             useLegacyPackaging = true
         }
     }

@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/family_models.dart';
+import '../services/call_service.dart';
 import '../state/family_controller.dart';
+import 'call_screen.dart';
 import 'chat_tab.dart';
 import 'map_tab.dart';
 import 'settings_tab.dart';
@@ -18,6 +20,37 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _selectedIndex = 0;
+  bool _callShown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.calls?.addListener(_onCallChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.calls?.removeListener(_onCallChanged);
+    super.dispose();
+  }
+
+  void _onCallChanged() {
+    final calls = widget.controller.calls;
+    if (calls == null || !mounted) return;
+    if (calls.phase != CallPhase.idle && !_callShown) {
+      _callShown = true;
+      Navigator.of(context)
+          .push(
+            MaterialPageRoute<void>(
+              fullscreenDialog: true,
+              builder: (_) => CallScreen(calls: calls),
+            ),
+          )
+          .then((_) => _callShown = false);
+    } else if (calls.phase == CallPhase.idle && _callShown) {
+      Navigator.of(context).pop();
+    }
+  }
 
   Future<void> _confirmAndSendSos() async {
     final confirmed = await showDialog<bool>(
