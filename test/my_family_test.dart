@@ -60,7 +60,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Моя семья'), findsOneWidget);
-    expect(find.text('Посмотреть демо-семью (без регистрации)'), findsOneWidget);
+    expect(
+      find.text('Посмотреть демо-семью (без регистрации)'),
+      findsOneWidget,
+    );
 
     final quickBtn = find.text('Посмотреть демо-семью (без регистрации)');
     await tester.ensureVisible(quickBtn);

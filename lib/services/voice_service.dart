@@ -61,7 +61,8 @@ class VoiceRecorder extends ChangeNotifier {
   String get diag => diagLog.join('\n');
   void _d(String t) {
     final n = DateTime.now();
-    final ts = '${n.minute.toString().padLeft(2, '0')}:${n.second.toString().padLeft(2, '0')}';
+    final ts =
+        '${n.minute.toString().padLeft(2, '0')}:${n.second.toString().padLeft(2, '0')}';
     diagLog.add('$ts $t');
     if (diagLog.length > 12) diagLog.removeAt(0);
     notifyListeners();

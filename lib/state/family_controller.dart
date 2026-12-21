@@ -9,13 +9,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/call_log.dart';
 import '../models/family_models.dart';
+import '../services/call_alert_service.dart';
 import '../services/call_service.dart';
 import '../services/cloud_service.dart';
 import '../services/notification_service.dart';
 import '../services/voice_service.dart';
 
 class FamilyController extends ChangeNotifier {
-  FamilyController({this.enableDeviceSensors = true, this.cloud}) {
+  FamilyController({
+    this.enableDeviceSensors = true,
+    this.cloud,
+    CallAlertService? alerts,
+  }) : alerts = alerts ?? callAlerts {
     if (cloud != null) {
       calls = CallService(
         cloud: cloud!,
@@ -27,11 +32,16 @@ class FamilyController extends ChangeNotifier {
           return 'Участник семьи';
         },
         onLog: _addCallLog,
+        alerts: this.alerts,
       );
+      this.alerts.onCallAction = calls!.handleExternalAction;
     }
   }
 
   final CloudService? cloud;
+
+  /// Мелодия, вибрация и гудки звонков (настройка мелодии в «Настройках»).
+  final CallAlertService alerts;
 
   // --- уведомления ---
   final Set<String> _notified = {};
@@ -77,19 +87,8 @@ class FamilyController extends ChangeNotifier {
     final ph = c.phase;
     if (ph == _lastCallPhase) return;
     final n = NotificationService.instance;
-    if (ph == CallPhase.incoming && _settings.notificationsEnabled) {
-      if (!n.appInForeground) {
-        unawaited(
-          n.show(
-            id: _callNotifId,
-            title: 'Входящий звонок',
-            body: '${c.peerName} звонит вам в «Моя семья»',
-            payload: 'call',
-            urgent: true,
-          ),
-        );
-      }
-    } else if (_lastCallPhase == CallPhase.incoming) {
+    // Уведомление «Входящий звонок • Моя семья» с кнопками показывает CallAlertService.
+    if (_lastCallPhase == CallPhase.incoming && ph != CallPhase.incoming) {
       unawaited(n.cancel(_callNotifId));
     }
     _lastCallPhase = ph;
@@ -335,6 +334,8 @@ class FamilyController extends ChangeNotifier {
 
   Future<void> load() async {
     _prefs ??= await SharedPreferences.getInstance();
+    await alerts.load();
+    unawaited(alerts.init());
 
     final profileRaw = _prefs!.getString(_kProfileKey);
     if (profileRaw != null) {

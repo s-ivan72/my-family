@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../models/call_log.dart';
+import 'call_alert_service.dart';
 import 'cloud_service.dart';
 import 'voice_service.dart';
 
@@ -20,7 +20,10 @@ class CallService extends ChangeNotifier {
     required this.familyId,
     required this.nameOf,
     this.onLog,
-  });
+    CallAlertService? alerts,
+  }) : _alerts = alerts ?? callAlerts;
+
+  final CallAlertService _alerts;
 
   final CloudService cloud;
   final String? Function() familyId;
@@ -65,7 +68,8 @@ class CallService extends ChangeNotifier {
 
   Timer? _pollTimer;
   Timer? _ringTimer;
-  Timer? _alertTimer;
+  String? _pendingAction;
+  DateTime? _pendingActionAt;
   Timer? _resetTimer;
   Timer? _disconnectTimer;
   int _tickCount = 0;
@@ -89,6 +93,35 @@ class CallService extends ChangeNotifier {
       if (busy || _tickCount % 3 == 0) unawaited(_poll());
     });
   }
+
+  /// «Принять» / «Сбросить» из уведомления на экране блокировки.
+  /// Если приложение только запускается и звонок ещё не разобран, действие ждёт до 20 секунд.
+  void handleExternalAction(String action) {
+    if (action != 'accept' && action != 'decline') return;
+    if (_phase == CallPhase.incoming) {
+      if (action == 'accept') {
+        unawaited(accept());
+      } else {
+        unawaited(decline());
+      }
+      return;
+    }
+    _pendingAction = action;
+    _pendingActionAt = DateTime.now();
+  }
+
+  void _applyPendingAction() {
+    final a = _pendingAction;
+    final at = _pendingActionAt;
+    _pendingAction = null;
+    _pendingActionAt = null;
+    if (a == null || at == null) return;
+    if (DateTime.now().difference(at) > const Duration(seconds: 20)) return;
+    handleExternalAction(a);
+  }
+
+  @visibleForTesting
+  Future<void> debugHandleSignal(CallSignal s) => _handle(s);
 
   void stop() {
     _pollTimer?.cancel();
@@ -154,11 +187,7 @@ class CallService extends ChangeNotifier {
             unawaited(_finish('Пропущенный звонок', notifyPeer: false));
           }
         });
-        _alertTimer = Timer.periodic(const Duration(milliseconds: 1500), (_) {
-          HapticFeedback.vibrate();
-          SystemSound.play(SystemSoundType.alert);
-        });
-        HapticFeedback.vibrate();
+        _applyPendingAction();
       case 'answer':
         if (s.callId != _callId || _phase != CallPhase.outgoing) return;
         _ringTimer?.cancel();
@@ -270,7 +299,8 @@ class CallService extends ChangeNotifier {
       return err;
     }
     _ringTimer?.cancel();
-    _alertTimer?.cancel();
+    // Рингтон и вибрация должны замолчать до старта аудио WebRTC.
+    await _alerts.stopAll();
     _setPhase(CallPhase.connecting);
     try {
       await _createPc();
@@ -409,9 +439,9 @@ class CallService extends ChangeNotifier {
     final callId = _callId;
     final peer = _peerId;
     final wasConnectedOrOutgoing = _phase != CallPhase.incoming;
+    unawaited(_alerts.stopAll());
     _logCall(reason);
     _ringTimer?.cancel();
-    _alertTimer?.cancel();
     _disconnectTimer?.cancel();
     _endReason = reason;
     _setPhase(CallPhase.ended);
@@ -483,7 +513,23 @@ class CallService extends ChangeNotifier {
   }
 
   void _setPhase(CallPhase p) {
+    final prev = _phase;
     _phase = p;
+    if (p != prev) {
+      switch (p) {
+        case CallPhase.incoming:
+          unawaited(_alerts.startIncomingRing(_peerName));
+        case CallPhase.outgoing:
+          unawaited(_alerts.startOutgoingTone());
+        case CallPhase.connecting:
+        case CallPhase.active:
+        case CallPhase.ended:
+        case CallPhase.idle:
+          if (prev == CallPhase.incoming || prev == CallPhase.outgoing) {
+            unawaited(_alerts.stopAll());
+          }
+      }
+    }
     notifyListeners();
   }
 
@@ -491,9 +537,9 @@ class CallService extends ChangeNotifier {
   void dispose() {
     _pollTimer?.cancel();
     _ringTimer?.cancel();
-    _alertTimer?.cancel();
     _resetTimer?.cancel();
     _disconnectTimer?.cancel();
+    unawaited(_alerts.stopAll());
     super.dispose();
   }
 }

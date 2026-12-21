@@ -98,7 +98,28 @@ class _CallScreenState extends State<CallScreen> {
                           color: Colors.white,
                         ),
                       ),
-                      const SizedBox(height: 20),
+                      if (c.phase == CallPhase.incoming) ...[
+                        Container(
+                          key: const Key('incoming_label'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: const Text(
+                            'Входящий звонок • Моя семья',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      const SizedBox(height: 6),
                       Text(
                         c.peerName,
                         textAlign: TextAlign.center,

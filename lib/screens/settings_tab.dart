@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../models/family_models.dart';
+import '../services/call_alert_service.dart';
 import '../state/family_controller.dart';
 
 class SettingsTab extends StatelessWidget {
@@ -154,6 +155,50 @@ class SettingsTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
+        AnimatedBuilder(
+          animation: controller.alerts,
+          builder: (context, _) => _RingtoneCard(alerts: controller.alerts),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.phone_locked_rounded, color: colors.primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Звонки на заблокированном экране',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Чтобы звонки приходили при выключенном экране, включите фоновую службу выше и разрешите работу без ограничений по батарее.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                FilledButton.tonalIcon(
+                  key: const Key('battery_settings_button'),
+                  onPressed: controller.alerts.openBatterySettings,
+                  icon: const Icon(Icons.battery_charging_full_rounded),
+                  label: const Text('Настройки батареи'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
         Card(
           color: colors.secondaryContainer.withValues(alpha: 0.45),
           child: Padding(
@@ -190,6 +235,85 @@ class SettingsTab extends StatelessWidget {
           label: const Text('Выйти из семьи (вернуться к выбору)'),
         ),
       ],
+    );
+  }
+}
+
+/// Выбор мелодии входящего звонка.
+class _RingtoneCard extends StatelessWidget {
+  const _RingtoneCard({required this.alerts});
+
+  final CallAlertService alerts;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.music_note_rounded, color: colors.primary),
+                const SizedBox(width: 8),
+                Text(
+                  'Мелодия звонка',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              alerts.ringtoneTitle,
+              key: const Key('ringtone_title'),
+              style: theme.textTheme.bodyLarge,
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  key: const Key('ringtone_pick_system'),
+                  onPressed: alerts.pickSystemRingtone,
+                  icon: const Icon(Icons.library_music_rounded, size: 18),
+                  label: const Text('Из мелодий'),
+                ),
+                FilledButton.tonalIcon(
+                  key: const Key('ringtone_pick_file'),
+                  onPressed: alerts.pickAudioFile,
+                  icon: const Icon(Icons.audio_file_rounded, size: 18),
+                  label: const Text('Свой файл (MP3)'),
+                ),
+                OutlinedButton.icon(
+                  key: const Key('ringtone_preview'),
+                  onPressed: alerts.previewing
+                      ? alerts.stopPreview
+                      : alerts.previewRingtone,
+                  icon: Icon(
+                    alerts.previewing
+                        ? Icons.stop_rounded
+                        : Icons.play_arrow_rounded,
+                    size: 18,
+                  ),
+                  label: Text(alerts.previewing ? 'Стоп' : 'Прослушать'),
+                ),
+                if (alerts.hasCustomRingtone)
+                  TextButton(
+                    key: const Key('ringtone_reset'),
+                    onPressed: alerts.resetRingtone,
+                    child: const Text('По умолчанию'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

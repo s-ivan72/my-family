@@ -3,9 +3,15 @@ package ru.myfamily.app
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.app.Activity
 import android.content.pm.PackageManager
+import android.media.RingtoneManager
 import android.net.Uri
+import android.os.Bundle
 import android.provider.ContactsContract
+import android.provider.OpenableColumns
+import android.provider.Settings
+import java.io.File
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -13,9 +19,49 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val executor = Executors.newSingleThreadExecutor()
+    private lateinit var alerts: CallAlertManager
+    private var alertChannel: MethodChannel? = null
+    private var pendingCallAction: String? = null
+    private var dartReady = false
+    private var pickResult: MethodChannel.Result? = null
+
+    private val REQ_PICK_RINGTONE = 7101
+    private val REQ_PICK_AUDIO = 7102
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        alerts = CallAlertManager(this)
+        super.onCreate(savedInstanceState)
+        handleCallIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleCallIntent(intent)
+    }
+
+    // Нажатие «Принять» / «Сбросить» в уведомлении о звонке.
+    private fun handleCallIntent(intent: Intent?) {
+        val action = intent?.getStringExtra(CallAlertManager.EXTRA_CALL_ACTION) ?: return
+        intent.removeExtra(CallAlertManager.EXTRA_CALL_ACTION)
+        if (action == "accept" || action == "decline") {
+            alerts.stopAll()
+            if (dartReady && alertChannel != null) {
+                alertChannel!!.invokeMethod("callAction", action)
+            } else {
+                pendingCallAction = action
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) alerts.stopAll()
+        super.onDestroy()
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        configureAlerts(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ru.myfamily.app/native")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -29,6 +75,142 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun configureAlerts(flutterEngine: FlutterEngine) {
+        val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ru.myfamily.app/call_alert")
+        alertChannel = ch
+        ch.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "startIncomingRing" -> {
+                    alerts.startIncomingRing(
+                        call.argument<String>("callerName") ?: "",
+                        call.argument<String>("ringtoneUri")
+                    )
+                    result.success(null)
+                }
+                "startOutgoingTone" -> { alerts.startOutgoingTone(); result.success(null) }
+                "stopAll" -> { alerts.stopAll(); result.success(null) }
+                "previewRingtone" -> {
+                    alerts.previewRingtone(call.argument<String>("ringtoneUri"))
+                    result.success(null)
+                }
+                "stopPreview" -> { alerts.stopPreview(); result.success(null) }
+                "openBatterySettings" -> openBatterySettings(result)
+                "pickSystemRingtone" -> pickSystemRingtone(call.argument<String>("currentUri"), result)
+                "pickAudioFile" -> pickAudioFile(result)
+                "getPendingCallAction" -> {
+                    dartReady = true
+                    val p = pendingCallAction
+                    pendingCallAction = null
+                    result.success(p)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun openBatterySettings(result: MethodChannel.Result) {
+        try {
+            val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + packageName))
+            startActivity(i)
+            result.success(null)
+        } catch (e: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                result.success(null)
+            } catch (e2: Exception) {
+                result.error("settings_failed", "Не удалось открыть настройки", null)
+            }
+        }
+    }
+
+    private fun pickSystemRingtone(currentUri: String?, result: MethodChannel.Result) {
+        if (pickResult != null) { result.error("busy", "Выбор уже открыт", null); return }
+        try {
+            val i = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+            i.putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_RINGTONE)
+            i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+            i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+            i.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Мелодия звонка")
+            if (!currentUri.isNullOrBlank() && currentUri.startsWith("content://")) {
+                i.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(currentUri))
+            }
+            pickResult = result
+            @Suppress("DEPRECATION")
+            startActivityForResult(i, REQ_PICK_RINGTONE)
+        } catch (e: Exception) {
+            pickResult = null
+            result.error("pick_failed", "Не удалось открыть выбор мелодии", null)
+        }
+    }
+
+    private fun pickAudioFile(result: MethodChannel.Result) {
+        if (pickResult != null) { result.error("busy", "Выбор уже открыт", null); return }
+        try {
+            val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            i.addCategory(Intent.CATEGORY_OPENABLE)
+            i.type = "audio/*"
+            pickResult = result
+            @Suppress("DEPRECATION")
+            startActivityForResult(i, REQ_PICK_AUDIO)
+        } catch (e: Exception) {
+            pickResult = null
+            result.error("pick_failed", "Не удалось открыть выбор файла", null)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != REQ_PICK_RINGTONE && requestCode != REQ_PICK_AUDIO) {
+            @Suppress("DEPRECATION")
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val result = pickResult
+        pickResult = null
+        if (result == null) return
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            result.success(null)
+            return
+        }
+        if (requestCode == REQ_PICK_RINGTONE) {
+            @Suppress("DEPRECATION")
+            val uri: Uri? = data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            if (uri == null) { result.success(null); return }
+            var title = "Мелодия"
+            try {
+                title = RingtoneManager.getRingtone(this, uri)?.getTitle(this) ?: title
+            } catch (_: Exception) {
+            }
+            result.success(mapOf("uri" to uri.toString(), "title" to title))
+        } else {
+            val uri = data.data
+            if (uri == null) { result.success(null); return }
+            executor.execute {
+                try {
+                    var name = "Свой файл"
+                    contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                        if (it.moveToFirst()) {
+                            val idx = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (idx >= 0) it.getString(idx)?.let { n -> if (n.isNotBlank()) name = n }
+                        }
+                    }
+                    val dest = File(filesDir, "custom_ringtone")
+                    val input = contentResolver.openInputStream(uri)
+                    if (input == null) {
+                        runOnUiThread { result.error("copy_failed", "Не удалось открыть файл", null) }
+                        return@execute
+                    }
+                    input.use { src -> dest.outputStream().use { out -> src.copyTo(out) } }
+                    runOnUiThread {
+                        result.success(mapOf("uri" to dest.absolutePath, "title" to name))
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread { result.error("copy_failed", "Не удалось скопировать файл", null) }
+                }
+            }
+        }
     }
 
     // Чтение телефонной книги (нужно разрешение READ_CONTACTS, его запрашивает Flutter-часть).
