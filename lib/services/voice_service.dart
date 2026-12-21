@@ -258,3 +258,29 @@ class VoicePlayback extends ChangeNotifier {
     super.dispose();
   }
 }
+
+
+/// Запрос разрешения на камеру для видеозвонка. Возвращает текст ошибки или null, если всё хорошо.
+Future<String?> ensureCameraPermission([void Function(String)? log0]) async {
+  void log(String t) => log0?.call(t);
+  try {
+    var st = await Permission.camera.status.timeout(
+      const Duration(seconds: 8),
+    );
+    log('Разрешение камеры: статус=$st');
+    if (st.isGranted) return null;
+    log('Показываю системный запрос камеры…');
+    st = await Permission.camera.request().timeout(
+      const Duration(seconds: 60),
+    );
+    log('Ответ на запрос камеры: $st');
+    if (st.isGranted) return null;
+    if (st.isPermanentlyDenied) {
+      return 'Доступ к камере запрещён. Разрешите его в настройках телефона: Приложения → Моя семья → Разрешения → Камера.';
+    }
+    return 'Нужен доступ к камере для видеозвонка. Нажмите ещё раз и выберите «Разрешить».';
+  } catch (e) {
+    log('permission_handler (камера) сбой: $e');
+    return null;
+  }
+}

@@ -85,7 +85,8 @@ class MainActivity : FlutterActivity() {
                 "startIncomingRing" -> {
                     alerts.startIncomingRing(
                         call.argument<String>("callerName") ?: "",
-                        call.argument<String>("ringtoneUri")
+                        call.argument<String>("ringtoneUri"),
+                        call.argument<Boolean>("isVideo") ?: false
                     )
                     result.success(null)
                 }

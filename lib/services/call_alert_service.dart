@@ -69,10 +69,12 @@ class CallAlertService extends ChangeNotifier {
 
   // ---------- звонок ----------
 
-  Future<void> startIncomingRing(String callerName) => _invoke(
-    'startIncomingRing',
-    {'callerName': callerName, 'ringtoneUri': _ringtoneUri},
-  );
+  Future<void> startIncomingRing(String callerName, {bool isVideo = false}) =>
+      _invoke('startIncomingRing', {
+        'callerName': callerName,
+        'ringtoneUri': _ringtoneUri,
+        'isVideo': isVideo,
+      });
 
   Future<void> startOutgoingTone() => _invoke('startOutgoingTone');
 

@@ -318,10 +318,11 @@ class _MapTabState extends State<MapTab> {
                     children: [
                       if (!m.isCurrentUser &&
                           !m.isDemo &&
-                          controller.calls != null)
+                          controller.calls != null) ...[
                         IconButton.filledTonal(
                           key: Key('call_${m.id}'),
                           tooltip: 'Позвонить',
+                          visualDensity: VisualDensity.compact,
                           icon: const Icon(Icons.call_rounded),
                           onPressed: () async {
                             final messenger = ScaffoldMessenger.of(context);
@@ -336,6 +337,27 @@ class _MapTabState extends State<MapTab> {
                             }
                           },
                         ),
+                        const SizedBox(width: 4),
+                        IconButton.filled(
+                          key: Key('video_call_${m.id}'),
+                          tooltip: 'Видеозвонок',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.videocam_rounded),
+                          onPressed: () async {
+                            final messenger = ScaffoldMessenger.of(context);
+                            final err = await controller.calls!.startCall(
+                              m.id,
+                              m.name,
+                              video: true,
+                            );
+                            if (err != null) {
+                              messenger.showSnackBar(
+                                SnackBar(content: Text(err)),
+                              );
+                            }
+                          },
+                        ),
+                      ],
                       const SizedBox(width: 6),
                       Column(
                         mainAxisAlignment: MainAxisAlignment.center,

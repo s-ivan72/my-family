@@ -192,7 +192,7 @@ class _HomeShellState extends State<HomeShell> {
           .push(
             MaterialPageRoute<void>(
               fullscreenDialog: true,
-              builder: (_) => CallScreen(calls: calls),
+              builder: (_) => CallScreen(calls: calls, controller: widget.controller),
             ),
           )
           .then((_) => _callShown = false);

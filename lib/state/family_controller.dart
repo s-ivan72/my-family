@@ -31,6 +31,8 @@ class FamilyController extends ChangeNotifier {
           }
           return 'Участник семьи';
         },
+        myName: () => _profile?.userName ?? '',
+        myUserId: () => cloud?.userId,
         onLog: _addCallLog,
         alerts: this.alerts,
       );

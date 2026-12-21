@@ -13,6 +13,7 @@ class CallLogEntry {
     required this.outcome,
     required this.at,
     this.durationSec = 0,
+    this.isVideo = false,
   });
 
   final String id;
@@ -22,6 +23,7 @@ class CallLogEntry {
   final CallOutcome outcome;
   final DateTime at;
   final int durationSec;
+  final bool isVideo;
 
   bool get isMissed => incoming && outcome == CallOutcome.missed;
 
@@ -33,6 +35,7 @@ class CallLogEntry {
     'outcome': outcome.name,
     'at': at.toIso8601String(),
     'durationSec': durationSec,
+    'isVideo': isVideo,
   };
 
   static CallLogEntry? tryParse(Object? raw) {
@@ -49,6 +52,7 @@ class CallLogEntry {
         ),
         at: DateTime.parse(j['at'] as String),
         durationSec: (j['durationSec'] as num?)?.toInt() ?? 0,
+        isVideo: j['isVideo'] as bool? ?? false,
       );
     } catch (_) {
       return null;
@@ -72,6 +76,8 @@ class CallLogEntry {
   }
 
   String get directionLabel => incoming ? 'Входящий' : 'Исходящий';
+
+  String get typeLabel => isVideo ? 'Видеозвонок' : 'Голосовой звонок';
 
   String get statusLabel {
     switch (outcome) {

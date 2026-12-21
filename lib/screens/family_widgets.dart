@@ -16,12 +16,13 @@ Future<void> startFamilyCall(
   BuildContext context,
   FamilyController controller,
   String userId,
-  String name,
-) async {
+  String name, {
+  bool video = false,
+}) async {
   final calls = controller.calls;
   if (calls == null) return;
   final messenger = ScaffoldMessenger.of(context);
-  final err = await calls.startCall(userId, name);
+  final err = await calls.startCall(userId, name, video: video);
   if (err != null) {
     messenger.showSnackBar(SnackBar(content: Text(err)));
   }
@@ -52,12 +53,30 @@ class FamilyCallTile extends StatelessWidget {
       ),
       title: Text(member.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: const Text('Участник семьи'),
-      trailing: IconButton.filled(
-        key: Key('family_call_${member.id}'),
-        tooltip: 'Позвонить',
-        icon: const Icon(Icons.call_rounded),
-        onPressed: () =>
-            startFamilyCall(context, controller, member.id, member.name),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton.filledTonal(
+            key: Key('family_call_${member.id}'),
+            tooltip: 'Позвонить',
+            icon: const Icon(Icons.call_rounded),
+            onPressed: () =>
+                startFamilyCall(context, controller, member.id, member.name),
+          ),
+          const SizedBox(width: 6),
+          IconButton.filled(
+            key: Key('family_video_call_${member.id}'),
+            tooltip: 'Видеозвонок',
+            icon: const Icon(Icons.videocam_rounded),
+            onPressed: () => startFamilyCall(
+              context,
+              controller,
+              member.id,
+              member.name,
+              video: true,
+            ),
+          ),
+        ],
       ),
     );
   }

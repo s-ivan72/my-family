@@ -57,12 +57,12 @@ class CallAlertManager(private val activity: Activity) {
 
     // ---------- входящий звонок ----------
 
-    fun startIncomingRing(callerName: String, ringtoneUri: String?) {
+    fun startIncomingRing(callerName: String, ringtoneUri: String?, isVideo: Boolean = false) {
         stopAll()
         wakeScreen()
         playRingtone(ringtoneUri)
         startVibration()
-        showIncomingNotification(callerName)
+        showIncomingNotification(callerName, isVideo)
     }
 
     /** Пробное прослушивание мелодии в настройках (без вибрации и уведомления). */
@@ -277,7 +277,7 @@ class CallAlertManager(private val activity: Activity) {
         return PendingIntent.getActivity(ctx, requestCode, intent, flags)
     }
 
-    private fun showIncomingNotification(callerName: String) {
+    private fun showIncomingNotification(callerName: String, isVideo: Boolean) {
         try {
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val builder: Notification.Builder
@@ -299,7 +299,7 @@ class CallAlertManager(private val activity: Activity) {
             val open = actionIntent("open", 1)
             builder
                 .setSmallIcon(ctx.applicationInfo.icon)
-                .setContentTitle("Входящий звонок • Моя семья")
+                .setContentTitle(if (isVideo) "Входящий видеозвонок • Моя семья" else "Входящий звонок • Моя семья")
                 .setContentText("Звонит $callerName")
                 .setCategory(Notification.CATEGORY_CALL)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)

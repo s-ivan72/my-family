@@ -139,19 +139,27 @@ class CallsTab extends StatelessWidget {
                               : null,
                         ),
                         subtitle: Text(
-                          '${e.directionLabel} • ${e.statusLabel}\n${formatCallWhen(e.at)}',
+                          '${e.directionLabel} • ${e.typeLabel} • ${e.statusLabel}\n${formatCallWhen(e.at)}',
                         ),
                         isThreeLine: true,
                         trailing: member == null
                             ? null
                             : IconButton.filledTonal(
-                                tooltip: 'Перезвонить',
-                                icon: const Icon(Icons.call_rounded),
+                                key: Key('call_redial_${e.id}'),
+                                tooltip: e.isVideo
+                                    ? 'Перезвонить по видео'
+                                    : 'Перезвонить',
+                                icon: Icon(
+                                  e.isVideo
+                                      ? Icons.videocam_rounded
+                                      : Icons.call_rounded,
+                                ),
                                 onPressed: () => startFamilyCall(
                                   context,
                                   controller,
                                   member.id,
                                   member.name,
+                                  video: e.isVideo,
                                 ),
                               ),
                       );
