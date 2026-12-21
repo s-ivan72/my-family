@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/call_log.dart';
 import '../models/family_models.dart';
 import '../services/call_service.dart';
 import '../services/cloud_service.dart';
@@ -25,6 +26,7 @@ class FamilyController extends ChangeNotifier {
           }
           return 'Участник семьи';
         },
+        onLog: _addCallLog,
       );
     }
   }
@@ -47,6 +49,7 @@ class FamilyController extends ChangeNotifier {
     unreadCount = 0;
     notifyListeners();
   }
+
   CallPhase _lastCallPhase = CallPhase.idle;
   static const int _callNotifId = 2;
 
@@ -101,9 +104,7 @@ class FamilyController extends ChangeNotifier {
       if (askPermission) await n.requestPermission();
     }
     final enabled = await n.areEnabled();
-    notifyStatus = enabled
-        ? ''
-        : 'Уведомления запрещены в настройках телефона (Приложения → Моя семья → Уведомления).';
+    notifyStatus = enabled ? '' : 'Уведомления запрещены в настройках телефона (Приложения → Моя семья → Уведомления).';
     if (_settings.keepAlive) {
       await n.startKeepAlive();
       if (n.lastDiag.isNotEmpty) notifyStatus = n.lastDiag;
@@ -177,6 +178,7 @@ class FamilyController extends ChangeNotifier {
   static const _kProfileKey = 'mf_profile_v1';
   static const _kZonesKey = 'mf_zones_v1';
   static const _kMessagesKey = 'mf_messages_v1';
+  static const _kCallLogKey = 'mf_call_log_v1';
   static const _kSettingsKey = 'mf_settings_v1';
   static const _kPendingKey = 'mf_pending_v1';
   static const _pollInterval = Duration(seconds: 4);
@@ -211,6 +213,27 @@ class FamilyController extends ChangeNotifier {
   DateTime? _lastLocationPush;
   List<CloudMember> _cloudMembers = [];
   List<ChatMessage> _pending = [];
+
+  List<CallLogEntry> _callLog = [];
+  List<CallLogEntry> get callLog => List.unmodifiable(_callLog);
+
+  void _addCallLog(CallLogEntry e) {
+    _callLog = [e, ..._callLog.where((x) => x.id != e.id)];
+    if (_callLog.length > 100) _callLog = _callLog.sublist(0, 100);
+    unawaited(_saveCallLog());
+    notifyListeners();
+  }
+
+  Future<void> _saveCallLog() async {
+    _prefs ??= await SharedPreferences.getInstance();
+    await _prefs!.setString(_kCallLogKey, CallLogEntry.encodeList(_callLog));
+  }
+
+  Future<void> clearCallLog() async {
+    _callLog = [];
+    await _saveCallLog();
+    notifyListeners();
+  }
 
   bool get initialized => _initialized;
   FamilyProfile? get profile => _profile;
@@ -319,6 +342,8 @@ class FamilyController extends ChangeNotifier {
         jsonDecode(profileRaw) as Map<String, dynamic>,
       );
     }
+
+    _callLog = CallLogEntry.decodeList(_prefs!.getString(_kCallLogKey));
 
     final zonesRaw = _prefs!.getString(_kZonesKey);
     if (zonesRaw != null) {
@@ -462,6 +487,8 @@ class FamilyController extends ChangeNotifier {
 
   Future<void> _enterFamily(FamilyProfile profile) async {
     _profile = profile;
+    _callLog = [];
+    unawaited(_saveCallLog());
     _messages = [];
     _pending = [];
     _cloudMembers = [];
@@ -499,6 +526,8 @@ class FamilyController extends ChangeNotifier {
       }
     }
     _profile = null;
+    _callLog = [];
+    unawaited(_saveCallLog());
     _messages = _defaultMessages();
     _pending = [];
     _cloudMembers = [];
@@ -696,7 +725,9 @@ class FamilyController extends ChangeNotifier {
     if (!isSynced) {
       return 'Голосовые сообщения работают в семье на сервере (не в демо-семье).';
     }
-    if (durationMs < 700) return 'Слишком коротко. Говорите хотя бы секунду, потом нажмите «Отправить».';
+    if (durationMs < 700) {
+      return 'Слишком коротко. Говорите хотя бы секунду, потом нажмите «Отправить».';
+    }
     final id = newUuid();
     try {
       final target = await VoiceStore.fileFor(id);

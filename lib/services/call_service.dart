@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
+import '../models/call_log.dart';
 import 'cloud_service.dart';
 import 'voice_service.dart';
 
@@ -18,11 +19,15 @@ class CallService extends ChangeNotifier {
     required this.cloud,
     required this.familyId,
     required this.nameOf,
+    this.onLog,
   });
 
   final CloudService cloud;
   final String? Function() familyId;
   final String Function(String userId) nameOf;
+
+  /// Вызывается, когда звонок завершился: запись для «Истории вызовов».
+  final void Function(CallLogEntry entry)? onLog;
 
   static const _iceServers = {
     'iceServers': [
@@ -47,6 +52,8 @@ class CallService extends ChangeNotifier {
   bool _muted = false;
   bool _speaker = false;
   DateTime? _connectedAt;
+  bool _incoming = false;
+  DateTime _startedAt = DateTime.now();
 
   CallPhase get phase => _phase;
   String get peerName => _peerName;
@@ -130,6 +137,8 @@ class CallService extends ChangeNotifier {
           return;
         }
         _resetTimer?.cancel();
+        _incoming = true;
+        _startedAt = DateTime.now();
         _callId = s.callId;
         _peerId = s.fromUser;
         _peerName = nameOf(s.fromUser);
@@ -215,6 +224,8 @@ class CallService extends ChangeNotifier {
     final err = await ensureMicPermission();
     if (err != null) return err;
     _resetTimer?.cancel();
+    _incoming = false;
+    _startedAt = DateTime.now();
     _callId = newUuid();
     _peerId = userId;
     _peerName = name;
@@ -398,6 +409,7 @@ class CallService extends ChangeNotifier {
     final callId = _callId;
     final peer = _peerId;
     final wasConnectedOrOutgoing = _phase != CallPhase.incoming;
+    _logCall(reason);
     _ringTimer?.cancel();
     _alertTimer?.cancel();
     _disconnectTimer?.cancel();
@@ -427,6 +439,47 @@ class CallService extends ChangeNotifier {
       _peerId = null;
       _setPhase(CallPhase.idle);
     });
+  }
+
+  /// Записывает завершённый звонок в историю (на телефоне).
+  void _logCall(String reason) {
+    final callId = _callId;
+    final peer = _peerId;
+    if (callId == null || peer == null || onLog == null) return;
+    final connected = _connectedAt;
+    CallOutcome outcome;
+    var duration = 0;
+    if (connected != null) {
+      outcome = CallOutcome.answered;
+      duration = DateTime.now().difference(connected).inSeconds;
+    } else if (_incoming) {
+      if (_phase == CallPhase.incoming) {
+        outcome = reason.isEmpty ? CallOutcome.declined : CallOutcome.missed;
+      } else {
+        outcome = CallOutcome.failed;
+      }
+    } else if (reason == 'Нет ответа') {
+      outcome = CallOutcome.noAnswer;
+    } else if (reason.startsWith('Абонент отклонил')) {
+      outcome = CallOutcome.declined;
+    } else if (reason.startsWith('Абонент занят')) {
+      outcome = CallOutcome.busy;
+    } else {
+      outcome = CallOutcome.failed;
+    }
+    try {
+      onLog!(
+        CallLogEntry(
+          id: callId,
+          peerId: peer,
+          peerName: _peerName,
+          incoming: _incoming,
+          outcome: outcome,
+          at: _startedAt,
+          durationSec: duration,
+        ),
+      );
+    } catch (_) {}
   }
 
   void _setPhase(CallPhase p) {

@@ -51,11 +51,10 @@ class SettingsTab extends StatelessWidget {
                     !controller.isSynced
                         ? 'Режим: локальная семья (без синхронизации)'
                         : controller.syncError != null
-                        ? 'Сервер: ошибка. ' + controller.syncError!
+                        ? 'Сервер: ошибка. ${controller.syncError!}'
                         : controller.lastSyncAt == null
                         ? 'Сервер: подключаемся...'
-                        : 'Сервер: синхронизировано в ' +
-                              formatTimeHm(controller.lastSyncAt!),
+                        : 'Сервер: синхронизировано в ${formatTimeHm(controller.lastSyncAt!)}',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: controller.syncError != null
                           ? colors.error

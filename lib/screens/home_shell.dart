@@ -2,10 +2,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/family_models.dart';
 import '../services/call_service.dart';
+import '../services/contacts_service.dart';
 import '../state/family_controller.dart';
 import 'call_screen.dart';
+import 'calls_tab.dart';
 import 'chat_tab.dart';
+import 'contacts_tab.dart';
+import 'invite_tab.dart';
 import 'map_tab.dart';
+import 'scrolling_nav_bar.dart';
 import 'settings_tab.dart';
 import 'zones_tab.dart';
 
@@ -19,8 +24,13 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
+  // Порядок вкладок: Карта, Чат, Вызовы, Контакты, Пригласить, Зоны, Настройки.
+  static const int _chatIndex = 1;
+  static const int _inviteIndex = 4;
+
   int _selectedIndex = 0;
   bool _callShown = false;
+  final PhoneContactsController _contacts = PhoneContactsController();
 
   @override
   void initState() {
@@ -29,8 +39,9 @@ class _HomeShellState extends State<HomeShell> {
     widget.controller.addListener(_onControllerChanged);
     _seenChatOpen = widget.controller.chatOpenRequests;
     // Приложение запущено нажатием на уведомление: открываем чат.
-    if (_seenChatOpen > 0) _selectedIndex = 2;
-    widget.controller.chatTabVisible = _selectedIndex == 2;
+    if (_seenChatOpen > 0) _selectedIndex = _chatIndex;
+    widget.controller.chatTabVisible = _selectedIndex == _chatIndex;
+    _contacts.init();
   }
 
   int _seenChatOpen = 0;
@@ -40,7 +51,7 @@ class _HomeShellState extends State<HomeShell> {
     final c = widget.controller;
     if (c.incomingSeq != _seenIncoming && mounted) {
       _seenIncoming = c.incomingSeq;
-      if (_selectedIndex != 2) {
+      if (_selectedIndex != _chatIndex) {
         final m = ScaffoldMessenger.of(context);
         m.hideCurrentSnackBar();
         m.showSnackBar(
@@ -54,7 +65,7 @@ class _HomeShellState extends State<HomeShell> {
             behavior: SnackBarBehavior.floating,
             action: SnackBarAction(
               label: 'Открыть',
-              onPressed: () => setState(() => _selectedIndex = 2),
+              onPressed: () => setState(() => _selectedIndex = _chatIndex),
             ),
           ),
         );
@@ -63,7 +74,7 @@ class _HomeShellState extends State<HomeShell> {
     if (c.chatOpenRequests != _seenChatOpen && mounted) {
       _seenChatOpen = c.chatOpenRequests;
       c.chatTabVisible = true;
-      setState(() => _selectedIndex = 2);
+      setState(() => _selectedIndex = _chatIndex);
     }
   }
 
@@ -72,6 +83,7 @@ class _HomeShellState extends State<HomeShell> {
     widget.controller.calls?.removeListener(_onCallChanged);
     widget.controller.removeListener(_onControllerChanged);
     widget.controller.chatTabVisible = false;
+    _contacts.dispose();
     super.dispose();
   }
 
@@ -126,7 +138,7 @@ class _HomeShellState extends State<HomeShell> {
     if (confirmed == true) {
       await widget.controller.triggerSos();
       if (!mounted) return;
-      setState(() => _selectedIndex = 2);
+      setState(() => _selectedIndex = _chatIndex);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Сигнал SOS отправлен в семейный чат'),
@@ -138,8 +150,8 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    widget.controller.chatTabVisible = _selectedIndex == 2;
-    if (_selectedIndex == 2 && widget.controller.unreadCount > 0) {
+    widget.controller.chatTabVisible = _selectedIndex == _chatIndex;
+    if (_selectedIndex == _chatIndex && widget.controller.unreadCount > 0) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => widget.controller.clearUnread(),
       );
@@ -148,8 +160,14 @@ class _HomeShellState extends State<HomeShell> {
     final familyName = widget.controller.profile?.familyName ?? 'Моя семья';
     final tabs = [
       MapTab(controller: widget.controller),
-      ZonesTab(controller: widget.controller),
       ChatTab(controller: widget.controller),
+      CallsTab(
+        controller: widget.controller,
+        onOpenInvite: () => setState(() => _selectedIndex = _inviteIndex),
+      ),
+      ContactsTab(controller: widget.controller, contacts: _contacts),
+      InviteTab(controller: widget.controller, contacts: _contacts),
+      ZonesTab(controller: widget.controller),
       SettingsTab(controller: widget.controller),
     ];
 
@@ -189,35 +207,49 @@ class _HomeShellState extends State<HomeShell> {
         ],
       ),
       body: IndexedStack(index: _selectedIndex, children: tabs),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: ScrollingNavBar(
         selectedIndex: _selectedIndex,
-        onDestinationSelected: (i) {
-          if (i == 2) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        onSelected: (i) {
+          if (i == _chatIndex) {
+            ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          }
           setState(() => _selectedIndex = i);
         },
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.map_outlined),
-            selectedIcon: Icon(Icons.map_rounded),
+        items: [
+          const NavBarItem(
+            icon: Icons.map_outlined,
+            selectedIcon: Icons.map_rounded,
             label: 'Карта',
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.radar_outlined),
-            selectedIcon: Icon(Icons.radar_rounded),
+          NavBarItem(
+            icon: Icons.chat_bubble_outline_rounded,
+            selectedIcon: Icons.chat_bubble_rounded,
+            label: 'Чат',
+            badgeCount: unread,
+          ),
+          const NavBarItem(
+            icon: Icons.call_outlined,
+            selectedIcon: Icons.call_rounded,
+            label: 'Вызовы',
+          ),
+          const NavBarItem(
+            icon: Icons.contacts_outlined,
+            selectedIcon: Icons.contacts_rounded,
+            label: 'Контакты',
+          ),
+          const NavBarItem(
+            icon: Icons.person_add_alt_outlined,
+            selectedIcon: Icons.person_add_alt_1_rounded,
+            label: 'Пригласить',
+          ),
+          const NavBarItem(
+            icon: Icons.radar_outlined,
+            selectedIcon: Icons.radar_rounded,
             label: 'Зоны',
           ),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: unread > 0,
-              label: Text(unread > 99 ? '99+' : '$unread'),
-              child: const Icon(Icons.chat_bubble_outline_rounded),
-            ),
-            selectedIcon: const Icon(Icons.chat_bubble_rounded),
-            label: 'Чат',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings_rounded),
+          const NavBarItem(
+            icon: Icons.settings_outlined,
+            selectedIcon: Icons.settings_rounded,
             label: 'Настройки',
           ),
         ],
