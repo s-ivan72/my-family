@@ -5,16 +5,19 @@ import '../models/invite.dart';
 import '../services/contacts_service.dart';
 import '../state/family_controller.dart';
 import 'family_widgets.dart';
+import 'subscription_screen.dart';
 
 class InviteTab extends StatelessWidget {
   const InviteTab({
     super.key,
     required this.controller,
     required this.contacts,
+    this.onOpenPlan,
   });
 
   final FamilyController controller;
   final PhoneContactsController contacts;
+  final VoidCallback? onOpenPlan;
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +42,33 @@ class InviteTab extends StatelessWidget {
           title: 'Выберите контакт',
           onInvite: (p) => showInviteSheet(context, controller, contact: p),
           headerSlivers: [
+            if (controller.isFamilyAtFreeLimit)
+              SliverToBoxAdapter(
+                child: Card(
+                  key: const Key('invite_limit_banner'),
+                  margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  color: const Color(0xFFFFF1EC),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Бесплатно для 2 участников семьи. Расширение семьи от 3 участников — по семейной подписке.',
+                        ),
+                        if (onOpenPlan != null)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: onOpenPlan,
+                              child: const Text('Тариф и подписка'),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             SliverToBoxAdapter(
               child: Card(
                 margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),

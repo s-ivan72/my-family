@@ -60,9 +60,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Моя семья'), findsOneWidget);
-    expect(find.text('Быстрый вход в тестовую семью'), findsOneWidget);
+    expect(find.text('Посмотреть демо-семью (без регистрации)'), findsOneWidget);
 
-    final quickBtn = find.text('Быстрый вход в тестовую семью');
+    final quickBtn = find.text('Посмотреть демо-семью (без регистрации)');
     await tester.ensureVisible(quickBtn);
     await tester.pumpAndSettle();
     await tester.tap(quickBtn);
@@ -71,9 +71,9 @@ void main() {
     // Main shell with SOS button and navigation tabs
     expect(find.byKey(const Key('sos_button')), findsOneWidget);
     expect(find.text('Карта'), findsOneWidget);
-    expect(find.text('Зоны'), findsOneWidget);
+    expect(find.text('Вызовы'), findsOneWidget);
+    expect(find.text('Контакты'), findsOneWidget);
     expect(find.text('Чат'), findsOneWidget);
-    expect(find.text('Настройки'), findsOneWidget);
 
     // Tap SOS and confirm dialog
     await tester.tap(find.byKey(const Key('sos_button')));
@@ -96,7 +96,9 @@ void main() {
     await tester.pumpWidget(MyFamilyApp(controller: controller));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Настройки'));
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('drawer_settings')));
     await tester.pumpAndSettle();
 
     expect(controller.settings.seniorSimpleMode, isFalse);

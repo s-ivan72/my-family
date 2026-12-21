@@ -69,102 +69,119 @@ class _CallScreenState extends State<CallScreen> {
             case CallPhase.idle:
               status = '';
           }
-          return Scaffold(
-            backgroundColor: colors.primaryContainer,
-            body: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  children: [
-                    const Spacer(),
-                    CircleAvatar(
-                      radius: 56,
-                      backgroundColor: colors.primary,
-                      child: Icon(
-                        Icons.person_rounded,
-                        size: 64,
-                        color: colors.onPrimary,
+          return Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xFF0E1B45),
+                  Color(0xFF1B3178),
+                  Color(0xFF2B50AA),
+                ],
+              ),
+            ),
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              body: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    children: [
+                      const Spacer(),
+                      CircleAvatar(
+                        radius: 56,
+                        backgroundColor: const Color(0xFFE87A5D),
+                        child: const Icon(
+                          Icons.person_rounded,
+                          size: 64,
+                          color: Colors.white,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 20),
-                    Text(
-                      c.peerName,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineMedium
-                          ?.copyWith(fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      status,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    if (_notice != null) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 20),
                       Text(
-                        _notice!,
+                        c.peerName,
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: colors.error),
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
                       ),
+                      const SizedBox(height: 8),
+                      Text(
+                        status,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(color: Colors.white70),
+                      ),
+                      if (_notice != null) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          _notice!,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.orange.shade200),
+                        ),
+                      ],
+                      const Spacer(),
+                      if (c.phase == CallPhase.incoming)
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            _RoundButton(
+                              key: const Key('call_decline'),
+                              icon: Icons.call_end_rounded,
+                              color: Colors.red.shade700,
+                              label: 'Отклонить',
+                              onTap: c.decline,
+                            ),
+                            _RoundButton(
+                              key: const Key('call_accept'),
+                              icon: Icons.call_rounded,
+                              color: Colors.green.shade700,
+                              label: 'Принять',
+                              onTap: _accept,
+                            ),
+                          ],
+                        )
+                      else if (c.phase != CallPhase.ended)
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            _RoundButton(
+                              key: const Key('call_mute'),
+                              icon: c.muted
+                                  ? Icons.mic_off_rounded
+                                  : Icons.mic_rounded,
+                              color: c.muted
+                                  ? Colors.orange.shade800
+                                  : colors.secondary,
+                              label: c.muted ? 'Включить звук' : 'Без звука',
+                              onTap: c.toggleMute,
+                            ),
+                            _RoundButton(
+                              key: const Key('call_hangup'),
+                              icon: Icons.call_end_rounded,
+                              color: Colors.red.shade700,
+                              label: 'Завершить',
+                              onTap: c.hangUp,
+                            ),
+                            _RoundButton(
+                              key: const Key('call_speaker'),
+                              icon: c.speaker
+                                  ? Icons.volume_up_rounded
+                                  : Icons.volume_down_rounded,
+                              color: c.speaker
+                                  ? colors.primary
+                                  : colors.secondary,
+                              label: c.speaker ? 'Динамик' : 'Телефон',
+                              onTap: c.toggleSpeaker,
+                            ),
+                          ],
+                        ),
+                      const SizedBox(height: 24),
                     ],
-                    const Spacer(),
-                    if (c.phase == CallPhase.incoming)
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          _RoundButton(
-                            key: const Key('call_decline'),
-                            icon: Icons.call_end_rounded,
-                            color: Colors.red.shade700,
-                            label: 'Отклонить',
-                            onTap: c.decline,
-                          ),
-                          _RoundButton(
-                            key: const Key('call_accept'),
-                            icon: Icons.call_rounded,
-                            color: Colors.green.shade700,
-                            label: 'Принять',
-                            onTap: _accept,
-                          ),
-                        ],
-                      )
-                    else if (c.phase != CallPhase.ended)
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          _RoundButton(
-                            key: const Key('call_mute'),
-                            icon: c.muted
-                                ? Icons.mic_off_rounded
-                                : Icons.mic_rounded,
-                            color: c.muted
-                                ? Colors.orange.shade800
-                                : colors.secondary,
-                            label: c.muted ? 'Включить звук' : 'Без звука',
-                            onTap: c.toggleMute,
-                          ),
-                          _RoundButton(
-                            key: const Key('call_hangup'),
-                            icon: Icons.call_end_rounded,
-                            color: Colors.red.shade700,
-                            label: 'Завершить',
-                            onTap: c.hangUp,
-                          ),
-                          _RoundButton(
-                            key: const Key('call_speaker'),
-                            icon: c.speaker
-                                ? Icons.volume_up_rounded
-                                : Icons.volume_down_rounded,
-                            color: c.speaker
-                                ? colors.primary
-                                : colors.secondary,
-                            label: c.speaker ? 'Динамик' : 'Телефон',
-                            onTap: c.toggleSpeaker,
-                          ),
-                        ],
-                      ),
-                    const SizedBox(height: 24),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -208,7 +225,7 @@ class _RoundButton extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        Text(label),
+        Text(label, style: const TextStyle(color: Colors.white)),
       ],
     );
   }

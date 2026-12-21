@@ -10,8 +10,8 @@ import 'chat_tab.dart';
 import 'contacts_tab.dart';
 import 'invite_tab.dart';
 import 'map_tab.dart';
-import 'scrolling_nav_bar.dart';
 import 'settings_tab.dart';
+import 'subscription_screen.dart';
 import 'zones_tab.dart';
 
 class HomeShell extends StatefulWidget {
@@ -24,12 +24,15 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  // Порядок вкладок: Карта, Чат, Вызовы, Контакты, Пригласить, Зоны, Настройки.
+  // Порядок вкладок внизу: Карта (0), Чат (1), Вызовы (2), Контакты (3).
+  // Зоны, Настройки и Пригласить открываются отдельными экранами из бокового меню.
   static const int _chatIndex = 1;
-  static const int _inviteIndex = 4;
 
   int _selectedIndex = 0;
   bool _callShown = false;
+  // Сколько отдельных экранов (Зоны, Настройки, Пригласить) открыто поверх вкладок.
+  int _pushedScreens = 0;
+  bool get _chatVisible => _selectedIndex == _chatIndex && _pushedScreens == 0;
   final PhoneContactsController _contacts = PhoneContactsController();
 
   @override
@@ -40,15 +43,33 @@ class _HomeShellState extends State<HomeShell> {
     _seenChatOpen = widget.controller.chatOpenRequests;
     // Приложение запущено нажатием на уведомление: открываем чат.
     if (_seenChatOpen > 0) _selectedIndex = _chatIndex;
-    widget.controller.chatTabVisible = _selectedIndex == _chatIndex;
+    widget.controller.chatTabVisible = _chatVisible;
     _contacts.init();
   }
 
+  bool _planNoticeShown = false;
   int _seenChatOpen = 0;
   int _seenIncoming = 0;
 
   void _onControllerChanged() {
     final c = widget.controller;
+    if (!_planNoticeShown &&
+        mounted &&
+        c.isSynced &&
+        isOverFreeLimit(c.realMemberCount)) {
+      _planNoticeShown = true;
+      final m = ScaffoldMessenger.of(context);
+      m.showSnackBar(
+        SnackBar(
+          content: const Text(
+            'В семье больше 2 участников: это семейный тариф.',
+          ),
+          duration: const Duration(seconds: 8),
+          behavior: SnackBarBehavior.floating,
+          action: SnackBarAction(label: 'Подробнее', onPressed: _openPlan),
+        ),
+      );
+    }
     if (c.incomingSeq != _seenIncoming && mounted) {
       _seenIncoming = c.incomingSeq;
       if (_selectedIndex != _chatIndex) {
@@ -63,19 +84,94 @@ class _HomeShellState extends State<HomeShell> {
             ),
             duration: const Duration(seconds: 6),
             behavior: SnackBarBehavior.floating,
-            action: SnackBarAction(
-              label: 'Открыть',
-              onPressed: () => setState(() => _selectedIndex = _chatIndex),
-            ),
+            action: SnackBarAction(label: 'Открыть', onPressed: _showChat),
           ),
         );
       }
     }
     if (c.chatOpenRequests != _seenChatOpen && mounted) {
       _seenChatOpen = c.chatOpenRequests;
-      c.chatTabVisible = true;
-      setState(() => _selectedIndex = _chatIndex);
+      _showChat();
     }
+  }
+
+  /// Переходит на вкладку «Чат», закрывая открытые поверх неё экраны меню.
+  void _showChat() {
+    if (!mounted) return;
+    if (_pushedScreens > 0 && !_callShown) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
+    setState(() => _selectedIndex = _chatIndex);
+    widget.controller.chatTabVisible = _chatVisible;
+  }
+
+  Future<void> _openScreen(String title, Widget body) async {
+    _pushedScreens++;
+    widget.controller.chatTabVisible = false;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: Text(title)),
+          body: body,
+        ),
+      ),
+    );
+    _pushedScreens--;
+    if (mounted) setState(() {});
+  }
+
+  void _openFromDrawer(String title, Widget body) {
+    Navigator.of(context).pop(); // закрыть меню
+    _openScreen(title, body);
+  }
+
+  void _openPlan() => _openScreen(
+    'Семейная подписка',
+    ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) =>
+          SubscriptionScreen(memberCount: widget.controller.realMemberCount),
+    ),
+  );
+
+  Future<void> _openInvite() async {
+    final c = widget.controller;
+    if (c.isFamilyAtFreeLimit) {
+      final n = c.realMemberCount;
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          key: const Key('limit_dialog'),
+          title: const Text('Бесплатно для 2 участников'),
+          content: Text(
+            'В вашей семье уже $n из $kFreeFamilyMemberLimit участников. '
+            'Расширение семьи от 3 участников — по семейной подписке. '
+            '$kPaymentNotice',
+          ),
+          actions: [
+            TextButton(
+              key: const Key('limit_open_plan'),
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Тариф и подписка'),
+            ),
+            FilledButton(
+              key: const Key('limit_continue'),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Продолжить'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || go == null) return;
+      if (go == false) {
+        _openPlan();
+        return;
+      }
+    }
+    _openScreen(
+      'Пригласить',
+      InviteTab(controller: c, contacts: _contacts, onOpenPlan: _openPlan),
+    );
   }
 
   @override
@@ -138,7 +234,7 @@ class _HomeShellState extends State<HomeShell> {
     if (confirmed == true) {
       await widget.controller.triggerSos();
       if (!mounted) return;
-      setState(() => _selectedIndex = _chatIndex);
+      _showChat();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Сигнал SOS отправлен в семейный чат'),
@@ -150,28 +246,31 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    widget.controller.chatTabVisible = _selectedIndex == _chatIndex;
-    if (_selectedIndex == _chatIndex && widget.controller.unreadCount > 0) {
+    widget.controller.chatTabVisible = _chatVisible;
+    if (_chatVisible && widget.controller.unreadCount > 0) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => widget.controller.clearUnread(),
       );
     }
     final unread = widget.controller.unreadCount;
     final familyName = widget.controller.profile?.familyName ?? 'Моя семья';
+    final profile = widget.controller.profile;
     final tabs = [
       MapTab(controller: widget.controller),
-      ChatTab(controller: widget.controller),
-      CallsTab(
-        controller: widget.controller,
-        onOpenInvite: () => setState(() => _selectedIndex = _inviteIndex),
+      ColoredBox(
+        color: const Color(0xFFEAF0FB),
+        child: ChatTab(controller: widget.controller),
       ),
-      ContactsTab(controller: widget.controller, contacts: _contacts),
-      InviteTab(controller: widget.controller, contacts: _contacts),
-      ZonesTab(controller: widget.controller),
-      SettingsTab(controller: widget.controller),
+      CallsTab(controller: widget.controller, onOpenInvite: _openInvite),
+      ContactsTab(
+        controller: widget.controller,
+        contacts: _contacts,
+        onOpenInvite: _openInvite,
+      ),
     ];
 
     return Scaffold(
+      drawer: _buildDrawer(context, profile, familyName),
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -207,52 +306,163 @@ class _HomeShellState extends State<HomeShell> {
         ],
       ),
       body: IndexedStack(index: _selectedIndex, children: tabs),
-      bottomNavigationBar: ScrollingNavBar(
+      bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
-        onSelected: (i) {
+        onDestinationSelected: (i) {
           if (i == _chatIndex) {
             ScaffoldMessenger.of(context).hideCurrentSnackBar();
           }
           setState(() => _selectedIndex = i);
         },
-        items: [
-          const NavBarItem(
-            icon: Icons.map_outlined,
-            selectedIcon: Icons.map_rounded,
+        destinations: [
+          const NavigationDestination(
+            icon: Icon(Icons.map_outlined),
+            selectedIcon: Icon(Icons.map_rounded),
             label: 'Карта',
           ),
-          NavBarItem(
-            icon: Icons.chat_bubble_outline_rounded,
-            selectedIcon: Icons.chat_bubble_rounded,
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: unread > 0,
+              label: Text(unread > 99 ? '99+' : '$unread'),
+              child: const Icon(Icons.chat_bubble_outline_rounded),
+            ),
+            selectedIcon: Badge(
+              isLabelVisible: unread > 0,
+              label: Text(unread > 99 ? '99+' : '$unread'),
+              child: const Icon(Icons.chat_bubble_rounded),
+            ),
             label: 'Чат',
-            badgeCount: unread,
           ),
-          const NavBarItem(
-            icon: Icons.call_outlined,
-            selectedIcon: Icons.call_rounded,
+          const NavigationDestination(
+            icon: Icon(Icons.call_outlined),
+            selectedIcon: Icon(Icons.call_rounded),
             label: 'Вызовы',
           ),
-          const NavBarItem(
-            icon: Icons.contacts_outlined,
-            selectedIcon: Icons.contacts_rounded,
+          const NavigationDestination(
+            icon: Icon(Icons.contacts_outlined),
+            selectedIcon: Icon(Icons.contacts_rounded),
             label: 'Контакты',
           ),
-          const NavBarItem(
-            icon: Icons.person_add_alt_outlined,
-            selectedIcon: Icons.person_add_alt_1_rounded,
-            label: 'Пригласить',
-          ),
-          const NavBarItem(
-            icon: Icons.radar_outlined,
-            selectedIcon: Icons.radar_rounded,
-            label: 'Зоны',
-          ),
-          const NavBarItem(
-            icon: Icons.settings_outlined,
-            selectedIcon: Icons.settings_rounded,
-            label: 'Настройки',
-          ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildDrawer(
+    BuildContext context,
+    FamilyProfile? profile,
+    String familyName,
+  ) {
+    final theme = Theme.of(context);
+    return Drawer(
+      key: const Key('main_drawer'),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF2B50AA),
+                    Color(0xFF5B6FC9),
+                    Color(0xFFE87A5D),
+                  ],
+                ),
+              ),
+              padding: EdgeInsets.fromLTRB(
+                20,
+                MediaQuery.of(context).padding.top + 20,
+                20,
+                18,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CircleAvatar(
+                    radius: 28,
+                    backgroundColor: Colors.white24,
+                    foregroundColor: Colors.white,
+                    child: Text(
+                      (profile?.userName.isNotEmpty ?? false)
+                          ? profile!.userName.characters.first.toUpperCase()
+                          : '?',
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    profile?.userName ?? 'Гость',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    familyName,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: Colors.white,
+                    ),
+                  ),
+                  if (profile != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      'Код семьи: ${profile.inviteCode}',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 1,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            ListTile(
+              key: const Key('drawer_zones'),
+              leading: const Icon(Icons.radar_rounded),
+              title: const Text('Зоны'),
+              onTap: () => _openFromDrawer(
+                'Геозоны',
+                ZonesTab(controller: widget.controller),
+              ),
+            ),
+            ListTile(
+              key: const Key('drawer_settings'),
+              leading: const Icon(Icons.settings_rounded),
+              title: const Text('Настройки'),
+              onTap: () => _openFromDrawer(
+                'Настройки',
+                SettingsTab(controller: widget.controller),
+              ),
+            ),
+            ListTile(
+              key: const Key('drawer_invite'),
+              leading: const Icon(Icons.person_add_alt_1_rounded),
+              title: const Text('Пригласить в семью'),
+              onTap: () {
+                Navigator.of(context).pop();
+                _openInvite();
+              },
+            ),
+            ListTile(
+              key: const Key('drawer_plan'),
+              leading: const Icon(Icons.workspace_premium_rounded),
+              title: const Text('Тариф и подписка'),
+              onTap: () {
+                Navigator.of(context).pop();
+                _openPlan();
+              },
+            ),
+          ],
+        ),
       ),
     );
   }

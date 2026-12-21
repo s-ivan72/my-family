@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:my_family/main.dart';
 import 'package:my_family/screens/family_widgets.dart';
+import 'package:my_family/screens/subscription_screen.dart';
 import 'package:my_family/models/call_log.dart';
 import 'package:my_family/models/invite.dart';
 import 'package:my_family/services/contacts_service.dart';
@@ -105,7 +106,7 @@ void main() {
   });
 
   testWidgets(
-    '7 tabs fit at 360dp, new tabs open, chat index and permission card',
+    '4 tabs (Карта, Чат, Вызовы, Контакты) at 360dp, drawer, invite from contacts, chat index 1 and SOS',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(360 * 3, 780 * 3);
       tester.view.devicePixelRatio = 3;
@@ -118,21 +119,39 @@ void main() {
       await tester.pumpWidget(MyFamilyApp(controller: controller));
       await tester.pumpAndSettle();
 
-      for (final l in [
-        'Карта',
-        'Чат',
-        'Вызовы',
-        'Контакты',
-        'Пригласить',
-        'Зоны',
-        'Настройки',
-      ]) {
-        expect(find.text(l), findsWidgets, reason: l);
+      // Внизу ровно 4 вкладки в обычной NavigationBar, без прокрутки.
+      final bar = find.byType(NavigationBar);
+      expect(bar, findsOneWidget);
+      expect(find.byType(NavigationDestination), findsNWidgets(4));
+      for (final l in ['Карта', 'Вызовы', 'Контакты', 'Чат']) {
+        expect(
+          find.descendant(of: bar, matching: find.text(l)),
+          findsOneWidget,
+          reason: l,
+        );
       }
+      // Порядок слева направо: Карта, Чат, Вызовы, Контакты.
+      double dx(String l) =>
+          tester.getCenter(find.descendant(of: bar, matching: find.text(l))).dx;
+      expect(dx('Карта') < dx('Чат'), isTrue);
+      expect(dx('Чат') < dx('Вызовы'), isTrue);
+      expect(dx('Вызовы') < dx('Контакты'), isTrue);
+      expect(tester.widget<NavigationBar>(bar).selectedIndex, 0);
+      for (final l in ['Зоны', 'Настройки', 'Пригласить']) {
+        expect(
+          find.descendant(of: bar, matching: find.text(l)),
+          findsNothing,
+          reason: l,
+        );
+      }
+      expect(
+        find.descendant(of: bar, matching: find.byType(Scrollable)),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
 
       // Вызовы: семья на сервере не подключена (демо) – понятное пустое состояние.
-      await tester.tap(find.text('Вызовы'));
+      await tester.tap(find.descendant(of: bar, matching: find.text('Вызовы')));
       await tester.pumpAndSettle();
       expect(find.text('Позвонить семье'), findsOneWidget);
       expect(find.text('История вызовов'), findsOneWidget);
@@ -143,39 +162,140 @@ void main() {
       expect(find.textContaining('Звонков пока не было'), findsOneWidget);
       expect(controller.chatTabVisible, isFalse);
 
-      // Контакты: нет разрешения – карточка с кнопкой.
-      await tester.tap(find.text('Контакты'));
+      // Контакты: нет разрешения – карточка с кнопкой и кнопка «Пригласить в семью».
+      await tester.tap(
+        find.descendant(of: bar, matching: find.text('Контакты')),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Семья'), findsOneWidget);
       expect(find.text('Телефонная книга'), findsOneWidget);
       expect(find.text('Разрешить доступ к контактам'), findsOneWidget);
+      expect(find.byKey(const Key('contacts_invite_button')), findsOneWidget);
 
-      // Пригласить: код семьи, кнопка копирования и ссылка на скачивание.
-      await tester.tap(find.text('Пригласить').first);
+      // «Пригласить» открывается отдельным экраном из Контактов.
+      await tester.tap(find.byKey(const Key('contacts_invite_button')));
       await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Пригласить'), findsOneWidget);
       expect(find.text('Код вашей семьи'), findsOneWidget);
       expect(find.text('DEMO72'), findsOneWidget);
       expect(find.text('Скопировать код'), findsOneWidget);
       expect(find.textContaining('releases/latest'), findsWidgets);
-      expect(tester.takeException(), isNull);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(NavigationBar), findsOneWidget);
 
-      // Чат: вкладка стала видимой.
-      await tester.tap(find.text('Чат'));
+      // Боковое меню: шапка профиля и три пункта.
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('main_drawer')), findsOneWidget);
+      expect(find.text('Иван'), findsOneWidget);
+      expect(find.text('Код семьи: DEMO72'), findsOneWidget);
+      expect(find.text('Зоны'), findsOneWidget);
+      expect(find.text('Настройки'), findsOneWidget);
+      expect(find.text('Пригласить в семью'), findsWidgets);
+      expect(find.text('Тариф и подписка'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('drawer_zones')));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Геозоны'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('drawer_settings')));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Настройки'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('drawer_invite')));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Пригласить'), findsOneWidget);
+      expect(find.text('Код вашей семьи'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('drawer_plan')));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Семейная подписка'), findsOneWidget);
+      expect(find.text('В семье сейчас: 1 из 2'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('subscription_ok')));
+      await tester.pumpAndSettle();
+      expect(find.byType(NavigationBar), findsOneWidget);
+
+      // «Чат» (индекс 1): вкладка стала видимой.
+      await tester.tap(find.descendant(of: bar, matching: find.text('Чат')));
       await tester.pumpAndSettle();
       expect(controller.chatTabVisible, isTrue);
-      await tester.tap(find.text('Карта'));
+      expect(tester.widget<NavigationBar>(bar).selectedIndex, 1);
+      await tester.tap(find.descendant(of: bar, matching: find.text('Карта')));
       await tester.pumpAndSettle();
       expect(controller.chatTabVisible, isFalse);
 
-      // SOS переводит на чат.
+      // SOS переводит на чат (индекс 1).
       await tester.tap(find.byKey(const Key('sos_button')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Отправить SOS'));
       await tester.pumpAndSettle();
       expect(controller.chatTabVisible, isTrue);
+      expect(tester.widget<NavigationBar>(bar).selectedIndex, 1);
       await tester.pump(const Duration(seconds: 5));
     },
   );
+
+  test('free plan limit is 2 real members', () {
+    expect(kFreeFamilyMemberLimit, 2);
+    expect(isAtFreeLimit(1), isFalse);
+    expect(isAtFreeLimit(2), isTrue);
+    expect(isOverFreeLimit(2), isFalse);
+    expect(isOverFreeLimit(3), isTrue);
+  });
+
+  test('demo family has one real member and is not at the limit', () async {
+    final controller = FamilyController(enableDeviceSensors: false);
+    await controller.load();
+    await controller.enterDemoFamily();
+    expect(controller.realMemberCount, 1);
+    expect(controller.isFamilyAtFreeLimit, isFalse);
+  });
+
+  for (final n in [2, 3]) {
+    testWidgets('subscription screen with $n members', (tester) async {
+      tester.view.physicalSize = const Size(360 * 3, 1400 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: SubscriptionScreen(memberCount: n)),
+        ),
+      );
+      expect(find.text('Семейная подписка'), findsOneWidget);
+      expect(find.text('Бесплатный (до 2 участников)'), findsOneWidget);
+      expect(find.text('В семье сейчас: $n из 2'), findsOneWidget);
+      expect(find.text('Семейный (3 и более участников)'), findsOneWidget);
+      expect(find.text('Бесплатно для 2 участников'), findsOneWidget);
+      expect(
+        find.text(
+          'Оплата через RuStore Pay подключается после публикации приложения в RuStore.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Понятно'), findsOneWidget);
+      // Фальшивой кнопки оплаты нет.
+      expect(find.textContaining('Оплатить'), findsNothing);
+      expect(find.textContaining('Купить'), findsNothing);
+      expect(
+        find.textContaining('больше 2 участников'),
+        n > 2 ? findsOneWidget : findsNothing,
+      );
+    });
+  }
 
   testWidgets('invite sheet for a contact offers SMS and share', (
     WidgetTester tester,

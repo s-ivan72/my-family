@@ -9,10 +9,12 @@ class ContactsTab extends StatelessWidget {
     super.key,
     required this.controller,
     required this.contacts,
+    required this.onOpenInvite,
   });
 
   final FamilyController controller;
   final PhoneContactsController contacts;
+  final VoidCallback onOpenInvite;
 
   @override
   Widget build(BuildContext context) {
@@ -25,6 +27,17 @@ class ContactsTab extends StatelessWidget {
           contacts: contacts,
           onInvite: (p) => showInviteSheet(context, controller, contact: p),
           headerSlivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: FilledButton.icon(
+                  key: const Key('contacts_invite_button'),
+                  icon: const Icon(Icons.person_add_alt_1_rounded),
+                  label: const Text('Пригласить в семью'),
+                  onPressed: onOpenInvite,
+                ),
+              ),
+            ),
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),

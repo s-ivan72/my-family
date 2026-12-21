@@ -65,8 +65,7 @@ class _ChatTabState extends State<ChatTab> {
         'Голосовые работают только в семье на сервере (не в демо-семье)',
       );
       setState(
-        () => _voiceError =
-            'Голосовые сообщения работают в семье на сервере (не в демо-семье).',
+        () => _voiceError = 'Голосовые сообщения работают в семье на сервере (не в демо-семье).',
       );
       return;
     }
@@ -338,7 +337,13 @@ String _fmt(Duration d) {
 }
 
 class _VoiceBody extends StatelessWidget {
-  const _VoiceBody({required this.message, required this.controller});
+  const _VoiceBody({
+    required this.message,
+    required this.controller,
+    this.onDark = false,
+  });
+
+  final bool onDark;
 
   final ChatMessage message;
   final FamilyController controller;
@@ -371,6 +376,12 @@ class _VoiceBody extends StatelessWidget {
                         ),
                       )
                     : IconButton.filled(
+                        style: onDark
+                            ? IconButton.styleFrom(
+                                backgroundColor: Colors.white,
+                                foregroundColor: const Color(0xFF2B50AA),
+                              )
+                            : null,
                         key: Key('voice_play_${message.id}'),
                         tooltip: playing ? 'Остановить' : 'Прослушать',
                         onPressed: () => pb.toggle(
@@ -384,9 +395,18 @@ class _VoiceBody extends StatelessWidget {
                         ),
                       ),
                 const SizedBox(width: 8),
-                Expanded(child: LinearProgressIndicator(value: progress)),
+                Expanded(
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    color: onDark ? Colors.white : null,
+                    backgroundColor: onDark ? Colors.white24 : null,
+                  ),
+                ),
                 const SizedBox(width: 8),
-                Text(playing ? '${_fmt(pos)} / ${_fmt(total)}' : _fmt(total)),
+                Text(
+                  style: onDark ? const TextStyle(color: Colors.white) : null,
+                  playing ? '${_fmt(pos)} / ${_fmt(total)}' : _fmt(total),
+                ),
               ],
             ),
             if (controller.isPending(message.id))
@@ -457,7 +477,21 @@ class _MessageBubble extends StatelessWidget {
         iconColor = colors.primary;
     }
 
-    return Container(
+    final plain =
+        message.kind == MessageKind.text || message.kind == MessageKind.voice;
+    final mine =
+        plain &&
+        message.senderName == (controller.profile?.userName ?? '\u0000');
+    if (mine) {
+      bgColor = const Color(0xFF2B50AA);
+      borderColor = const Color(0xFF2B50AA);
+      iconColor = Colors.white;
+    } else if (plain) {
+      bgColor = Colors.white;
+      borderColor = const Color(0xFFE5EAF5);
+    }
+
+    final bubble = Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -481,31 +515,42 @@ class _MessageBubble extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                     color: message.kind == MessageKind.sos
                         ? Colors.red.shade800
-                        : null,
+                        : (mine ? Colors.white : null),
                   ),
                 ),
               ),
               Text(
                 formatTimeHm(message.timestamp),
                 style: theme.textTheme.labelSmall?.copyWith(
-                  color: colors.onSurfaceVariant,
+                  color: mine ? Colors.white70 : colors.onSurfaceVariant,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 4),
           if (message.kind == MessageKind.voice)
-            _VoiceBody(message: message, controller: controller)
+            _VoiceBody(message: message, controller: controller, onDark: mine)
           else
             Text(
               message.text,
               style: theme.textTheme.bodyMedium?.copyWith(
+                color: mine ? Colors.white : null,
                 fontWeight: message.kind == MessageKind.sos
                     ? FontWeight.w600
                     : null,
               ),
             ),
         ],
+      ),
+    );
+    if (!plain) return bubble;
+    return Align(
+      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.of(context).size.width * 0.85,
+        ),
+        child: bubble,
       ),
     );
   }

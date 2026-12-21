@@ -300,12 +300,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               OutlinedButton.icon(
                 onPressed: () => widget.controller.enterDemoFamily(),
                 icon: const Icon(Icons.flash_on_rounded),
-                label: const Text('Быстрый вход в тестовую семью'),
+                label: const Text('Посмотреть демо-семью (без регистрации)'),
               ),
               const SizedBox(height: 14),
               Text(
                 widget.controller.cloud != null
-                    ? 'Версия $appVersionLabel: семья, чат и координаты синхронизируются через интернет. «Быстрый вход» — локальная демо-семья без синхронизации.'
+                    ? 'Версия $appVersionLabel: семья, чат и координаты синхронизируются через интернет. «Демо-семья» — локальный режим без синхронизации.'
                     : 'Версия $appVersionLabel: сервер недоступен, работает локальный режим без синхронизации.',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(

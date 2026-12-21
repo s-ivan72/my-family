@@ -503,7 +503,7 @@ class FamilyController extends ChangeNotifier {
 
   Future<void> enterDemoFamily() async {
     await createFamily(
-      familyName: 'Тестовая семья',
+      familyName: 'Демо-семья',
       userName: 'Иван',
       inviteCode: 'DEMO72',
       local: true,
