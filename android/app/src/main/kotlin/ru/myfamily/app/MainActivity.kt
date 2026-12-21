@@ -12,6 +12,10 @@ import android.provider.ContactsContract
 import android.provider.OpenableColumns
 import android.provider.Settings
 import java.io.File
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.ExifInterface
+import android.graphics.Matrix
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -27,6 +31,8 @@ class MainActivity : FlutterActivity() {
 
     private val REQ_PICK_RINGTONE = 7101
     private val REQ_PICK_AUDIO = 7102
+    private val REQ_PICK_AVATAR = 7103
+    private var avatarKey: String = "contact"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         alerts = CallAlertManager(this)
@@ -72,6 +78,7 @@ class MainActivity : FlutterActivity() {
                         result
                     )
                     "shareText" -> shareText(call.argument<String>("text") ?: "", result)
+                    "pickAvatarPhoto" -> pickAvatarPhoto(call.argument<String>("contactKey") ?: "contact", result)
                     else -> result.notImplemented()
                 }
             }
@@ -161,8 +168,88 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // Выбор фото контакта из галереи (системный выбор изображений).
+    private fun pickAvatarPhoto(contactKey: String, result: MethodChannel.Result) {
+        if (pickResult != null) { result.error("busy", "Выбор уже открыт", null); return }
+        try {
+            avatarKey = contactKey
+            val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            i.addCategory(Intent.CATEGORY_OPENABLE)
+            i.type = "image/*"
+            pickResult = result
+            @Suppress("DEPRECATION")
+            startActivityForResult(i, REQ_PICK_AVATAR)
+        } catch (e: Exception) {
+            pickResult = null
+            result.error("pick_failed", "Не удалось открыть галерею", null)
+        }
+    }
+
+    // Читает картинку, поворачивает по EXIF, обрезает по центру в квадрат 256×256 и сохраняет JPEG (82%).
+    private fun saveAvatar(uri: Uri, key: String): String {
+        val size = 256
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalStateException("bad image")
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= size && bounds.outHeight / (sample * 2) >= size) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val decoded = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+            ?: throw IllegalStateException("decode failed")
+        var degrees = 0
+        try {
+            contentResolver.openInputStream(uri)?.use {
+                val orientation = ExifInterface(it).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
+                )
+                degrees = when (orientation) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                    else -> 0
+                }
+            }
+        } catch (_: Exception) {
+        }
+        val side = minOf(decoded.width, decoded.height)
+        val x = (decoded.width - side) / 2
+        val y = (decoded.height - side) / 2
+        val matrix = Matrix()
+        matrix.postScale(size.toFloat() / side, size.toFloat() / side)
+        if (degrees != 0) matrix.postRotate(degrees.toFloat())
+        val out = Bitmap.createBitmap(decoded, x, y, side, side, matrix, true)
+        val safe = key.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "contact" }
+        val dir = File(filesDir, "avatars")
+        dir.mkdirs()
+        // Старые версии этого фото удаляем; в имени — время, чтобы Flutter не показывал кэш.
+        dir.listFiles()?.forEach { if (it.name.startsWith(safe + "_")) it.delete() }
+        val dest = File(dir, safe + "_" + System.currentTimeMillis() + ".jpg")
+        dest.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 82, it) }
+        return dest.absolutePath
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == REQ_PICK_AVATAR) {
+            val result = pickResult
+            pickResult = null
+            if (result == null) return
+            val uri = data?.data
+            if (resultCode != Activity.RESULT_OK || uri == null) {
+                result.success(null)
+                return
+            }
+            val key = avatarKey
+            executor.execute {
+                try {
+                    val path = saveAvatar(uri, key)
+                    runOnUiThread { result.success(path) }
+                } catch (e: Exception) {
+                    runOnUiThread { result.error("photo_failed", "Не удалось обработать фото", null) }
+                }
+            }
+            return
+        }
         if (requestCode != REQ_PICK_RINGTONE && requestCode != REQ_PICK_AUDIO) {
             @Suppress("DEPRECATION")
             super.onActivityResult(requestCode, resultCode, data)

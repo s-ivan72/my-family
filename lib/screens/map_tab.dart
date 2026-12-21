@@ -4,6 +4,8 @@ import 'package:latlong2/latlong.dart';
 
 import '../models/family_models.dart';
 import '../state/family_controller.dart';
+import 'call_palette.dart';
+import 'member_avatar.dart';
 
 class MapTab extends StatefulWidget {
   const MapTab({super.key, required this.controller});
@@ -266,18 +268,11 @@ class _MapTabState extends State<MapTab> {
                 margin: EdgeInsets.zero,
                 child: ListTile(
                   onTap: () => _focusMember(m),
-                  leading: CircleAvatar(
-                    backgroundColor: m.isCurrentUser
-                        ? colors.primaryContainer
-                        : colors.tertiaryContainer,
-                    child: Icon(
-                      m.isCurrentUser
-                          ? Icons.person_pin_circle_rounded
-                          : Icons.face_rounded,
-                      color: m.isCurrentUser
-                          ? colors.onPrimaryContainer
-                          : colors.onTertiaryContainer,
-                    ),
+                  leading: MemberAvatar(
+                    controller: controller,
+                    photoKey: m.isCurrentUser ? kMyPhotoKey : m.id,
+                    name: m.name,
+                    editable: !m.isDemo,
                   ),
                   title: Row(
                     children: [
@@ -319,11 +314,10 @@ class _MapTabState extends State<MapTab> {
                       if (!m.isCurrentUser &&
                           !m.isDemo &&
                           controller.calls != null) ...[
-                        IconButton.filledTonal(
-                          key: Key('call_${m.id}'),
-                          tooltip: 'Позвонить',
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.call_rounded),
+                        FamilyCallButton(
+                          buttonKey: Key('call_${m.id}'),
+                          video: false,
+                          compact: true,
                           onPressed: () async {
                             final messenger = ScaffoldMessenger.of(context);
                             final err = await controller.calls!.startCall(
@@ -338,11 +332,10 @@ class _MapTabState extends State<MapTab> {
                           },
                         ),
                         const SizedBox(width: 4),
-                        IconButton.filled(
-                          key: Key('video_call_${m.id}'),
-                          tooltip: 'Видеозвонок',
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.videocam_rounded),
+                        FamilyCallButton(
+                          buttonKey: Key('video_call_${m.id}'),
+                          video: true,
+                          compact: true,
                           onPressed: () async {
                             final messenger = ScaffoldMessenger.of(context);
                             final err = await controller.calls!.startCall(

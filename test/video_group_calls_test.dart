@@ -128,120 +128,126 @@ void main() {
     alerts.dispose();
   });
 
-  test('Incoming video offer triggers video ring & CallScreen video badge', () async {
-    final log = _mockNativeAlerts();
-    final cloud = _FakeCloud();
-    final alerts = CallAlertService();
-    final calls = CallService(
-      cloud: cloud,
-      familyId: () => 'fam-1',
-      nameOf: (_) => 'Мария',
-      alerts: alerts,
-    );
+  test(
+    'Incoming video offer triggers video ring & CallScreen video badge',
+    () async {
+      final log = _mockNativeAlerts();
+      final cloud = _FakeCloud();
+      final alerts = CallAlertService();
+      final calls = CallService(
+        cloud: cloud,
+        familyId: () => 'fam-1',
+        nameOf: (_) => 'Мария',
+        alerts: alerts,
+      );
 
-    await calls.debugHandleSignal(
-      CallSignal(
-        id: 'sig-1',
-        familyId: 'fam-1',
-        callId: 'call-vid-1',
-        fromUser: 'u-maria',
-        toUser: 'me-1',
-        type: 'offer',
-        payload: jsonEncode({
-          'sdp': 'v=0',
-          'type': 'offer',
-          'video': true,
-          'caller_name': 'Мария',
-          'peers': [],
-        }),
-        createdAt: DateTime.now().toUtc(),
-      ),
-    );
-
-    expect(calls.phase, CallPhase.incoming);
-    expect(calls.isVideo, isTrue);
-    expect(
-      log.any(
-        (m) =>
-            m.method == 'startIncomingRing' &&
-            (m.arguments as Map)['isVideo'] == true,
-      ),
-      isTrue,
-    );
-
-    await calls.decline();
-    calls.dispose();
-    alerts.dispose();
-  });
-
-  test('Group call: one peer hangup keeps call active until last leaves', () async {
-    _mockNativeAlerts();
-    final cloud = _FakeCloud();
-    final alerts = CallAlertService();
-    final calls = CallService(
-      cloud: cloud,
-      familyId: () => 'fam-1',
-      nameOf: (id) => id,
-      alerts: alerts,
-    );
-
-    calls.debugSetActiveCall(
-      callId: 'grp-1',
-      isVideo: true,
-      participants: const [
-        CallParticipant(
-          id: 'u2',
-          name: 'Елена',
-          status: PeerStatus.connected,
+      await calls.debugHandleSignal(
+        CallSignal(
+          id: 'sig-1',
+          familyId: 'fam-1',
+          callId: 'call-vid-1',
+          fromUser: 'u-maria',
+          toUser: 'me-1',
+          type: 'offer',
+          payload: jsonEncode({
+            'sdp': 'v=0',
+            'type': 'offer',
+            'video': true,
+            'caller_name': 'Мария',
+            'peers': [],
+          }),
+          createdAt: DateTime.now().toUtc(),
         ),
-        CallParticipant(
-          id: 'u3',
-          name: 'Сергей',
-          status: PeerStatus.connected,
+      );
+
+      expect(calls.phase, CallPhase.incoming);
+      expect(calls.isVideo, isTrue);
+      expect(
+        log.any(
+          (m) =>
+              m.method == 'startIncomingRing' &&
+              (m.arguments as Map)['isVideo'] == true,
         ),
-      ],
-    );
+        isTrue,
+      );
 
-    expect(calls.participants.length, 2);
-    expect(
-      await calls.addParticipant('u2', 'Елена'),
-      'Этот участник уже в звонке.',
-    );
+      await calls.decline();
+      calls.dispose();
+      alerts.dispose();
+    },
+  );
 
-    // Первый участник выходит -> звонок продолжается с оставшимся
-    await calls.debugHandleSignal(
-      CallSignal(
-        id: 'h1',
-        familyId: 'fam-1',
+  test(
+    'Group call: one peer hangup keeps call active until last leaves',
+    () async {
+      _mockNativeAlerts();
+      final cloud = _FakeCloud();
+      final alerts = CallAlertService();
+      final calls = CallService(
+        cloud: cloud,
+        familyId: () => 'fam-1',
+        nameOf: (id) => id,
+        alerts: alerts,
+      );
+
+      calls.debugSetActiveCall(
         callId: 'grp-1',
-        fromUser: 'u2',
-        toUser: 'me-1',
-        type: 'hangup',
-        payload: '',
-        createdAt: DateTime.now().toUtc(),
-      ),
-    );
-    expect(calls.phase, CallPhase.active);
-    expect(calls.participants.length, 1);
-    expect(calls.participants.single.id, 'u3');
+        isVideo: true,
+        participants: const [
+          CallParticipant(
+            id: 'u2',
+            name: 'Елена',
+            status: PeerStatus.connected,
+          ),
+          CallParticipant(
+            id: 'u3',
+            name: 'Сергей',
+            status: PeerStatus.connected,
+          ),
+        ],
+      );
 
-    // Последний участник выходит -> звонок завершается
-    await calls.debugHandleSignal(
-      CallSignal(
-        id: 'h2',
-        familyId: 'fam-1',
-        callId: 'grp-1',
-        fromUser: 'u3',
-        toUser: 'me-1',
-        type: 'hangup',
-        payload: '',
-        createdAt: DateTime.now().toUtc(),
-      ),
-    );
-    expect(calls.phase, CallPhase.ended);
-    calls.dispose();
-    alerts.dispose();
-  });
+      expect(calls.participants.length, 2);
+      expect(
+        await calls.addParticipant('u2', 'Елена'),
+        'Этот участник уже в звонке.',
+      );
+
+      // Первый участник выходит -> звонок продолжается с оставшимся
+      await calls.debugHandleSignal(
+        CallSignal(
+          id: 'h1',
+          familyId: 'fam-1',
+          callId: 'grp-1',
+          fromUser: 'u2',
+          toUser: 'me-1',
+          type: 'hangup',
+          payload: '',
+          createdAt: DateTime.now().toUtc(),
+        ),
+      );
+      expect(calls.phase, CallPhase.active);
+      expect(calls.participants.length, 1);
+      expect(calls.participants.single.id, 'u3');
+
+      // Последний участник выходит -> звонок завершается
+      await calls.debugHandleSignal(
+        CallSignal(
+          id: 'h2',
+          familyId: 'fam-1',
+          callId: 'grp-1',
+          fromUser: 'u3',
+          toUser: 'me-1',
+          type: 'hangup',
+          payload: '',
+          createdAt: DateTime.now().toUtc(),
+        ),
+      );
+      expect(calls.phase, CallPhase.ended);
+      calls.dispose();
+      alerts.dispose();
+    },
+  );
 
   testWidgets('FamilyCallTile & MapTab show audio and video call buttons', (
     tester,
@@ -326,108 +332,277 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('CallScreen video UI, incoming video badge, and add participant sheet', (
-    tester,
-  ) async {
-    _mockNativeAlerts();
-    final cloud = _FakeCloud(
-      uid: 'me-1',
-      members: [
-        CloudMember(
-          userId: 'me-1',
-          name: 'Иван',
-          lat: 56.01,
-          lng: 92.89,
-          battery: 90,
-          updatedAt: DateTime.now(),
+  testWidgets(
+    'CallScreen video UI, incoming video badge, and add participant sheet',
+    (tester) async {
+      _mockNativeAlerts();
+      final cloud = _FakeCloud(
+        uid: 'me-1',
+        members: [
+          CloudMember(
+            userId: 'me-1',
+            name: 'Иван',
+            lat: 56.01,
+            lng: 92.89,
+            battery: 90,
+            updatedAt: DateTime.now(),
+          ),
+          CloudMember(
+            userId: 'u2',
+            name: 'Елена',
+            lat: 56.02,
+            lng: 92.90,
+            battery: 80,
+            updatedAt: DateTime.now(),
+          ),
+          CloudMember(
+            userId: 'u3',
+            name: 'Сергей',
+            lat: 56.03,
+            lng: 92.91,
+            battery: 70,
+            updatedAt: DateTime.now(),
+          ),
+        ],
+      );
+      SharedPreferences.setMockInitialValues({
+        'mf_profile_v1': jsonEncode(
+          const FamilyProfile(
+            userName: 'Иван',
+            familyName: 'Семья',
+            inviteCode: 'AB12CD',
+            familyId: 'fam-1',
+          ).toJson(),
         ),
-        CloudMember(
-          userId: 'u2',
-          name: 'Елена',
-          lat: 56.02,
-          lng: 92.90,
-          battery: 80,
-          updatedAt: DateTime.now(),
-        ),
-        CloudMember(
-          userId: 'u3',
-          name: 'Сергей',
-          lat: 56.03,
-          lng: 92.91,
-          battery: 70,
-          updatedAt: DateTime.now(),
-        ),
-      ],
-    );
-    SharedPreferences.setMockInitialValues({
-      'mf_profile_v1': jsonEncode(
-        const FamilyProfile(
-          userName: 'Иван',
-          familyName: 'Семья',
-          inviteCode: 'AB12CD',
+      });
+
+      final controller = FamilyController(
+        cloud: cloud,
+        enableDeviceSensors: false,
+      );
+      await controller.load();
+      await controller.syncNow();
+      final calls = controller.calls!;
+
+      // Входящий видеозвонок
+      await calls.debugHandleSignal(
+        CallSignal(
+          id: 's-in-v',
           familyId: 'fam-1',
-        ).toJson(),
-      ),
+          callId: 'c-in-v',
+          fromUser: 'u2',
+          toUser: 'me-1',
+          type: 'offer',
+          payload: jsonEncode({
+            'sdp': 'v=0',
+            'type': 'offer',
+            'video': true,
+            'caller_name': 'Елена',
+          }),
+          createdAt: DateTime.now().toUtc(),
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CallScreen(calls: calls, controller: controller),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Входящий видеозвонок • Моя семья'), findsOneWidget);
+      expect(find.byKey(const Key('call_accept')), findsOneWidget);
+
+      // Активный видеозвонок с Еленой + шторка добавления Сергея
+      calls.debugSetActiveCall(
+        callId: 'c-act-v',
+        isVideo: true,
+        participants: const [
+          CallParticipant(
+            id: 'u2',
+            name: 'Елена',
+            status: PeerStatus.connected,
+          ),
+        ],
+      );
+      await tester.pump();
+
+      expect(find.byKey(const Key('local_video_pip')), findsOneWidget);
+      expect(find.byKey(const Key('call_toggle_video')), findsOneWidget);
+      expect(find.byKey(const Key('call_switch_camera')), findsOneWidget);
+      expect(find.byKey(const Key('call_add_participant')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('call_add_participant')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Добавить участника в звонок'), findsOneWidget);
+      // Елена уже в звонке — её нет в списке; Сергей доступен!
+      expect(find.byKey(const Key('add_participant_u2')), findsNothing);
+      expect(find.byKey(const Key('add_participant_u3')), findsOneWidget);
+      expect(find.text('Сергей'), findsOneWidget);
+
+      controller.dispose();
+    },
+  );
+
+  testWidgets(
+    'Кнопки звонка и видеозвонка: чисто белые иконки на изумрудном и терракотовом',
+    (tester) async {
+      _mockNativeAlerts();
+      final cloud = _FakeCloud(
+        uid: 'me-1',
+        members: [
+          CloudMember(
+            userId: 'me-1',
+            name: 'Иван',
+            lat: 56.01,
+            lng: 92.89,
+            battery: 90,
+            updatedAt: DateTime.now(),
+          ),
+          CloudMember(
+            userId: 'u2',
+            name: 'Елена',
+            lat: 56.02,
+            lng: 92.90,
+            battery: 80,
+            updatedAt: DateTime.now(),
+          ),
+        ],
+      );
+      SharedPreferences.setMockInitialValues({
+        'mf_profile_v1': jsonEncode(
+          const FamilyProfile(
+            userName: 'Иван',
+            familyName: 'Семья',
+            inviteCode: 'AB12CD',
+            familyId: 'fam-1',
+          ).toJson(),
+        ),
+      });
+      final controller = FamilyController(
+        cloud: cloud,
+        enableDeviceSensors: false,
+      );
+      await controller.load();
+      await controller.syncNow();
+
+      void expectWhite(WidgetTester t, String key, Color bg) {
+        final b = t.widget<IconButton>(find.byKey(Key(key)));
+        expect(
+          b.style!.foregroundColor!.resolve({}),
+          Colors.white,
+          reason: key,
+        );
+        expect(b.style!.backgroundColor!.resolve({}), bg, reason: key);
+        final icon = b.icon as Icon;
+        expect(icon.color, Colors.white, reason: key);
+        expect(icon.color, isNot(Colors.black));
+        expect(bg, isNot(Colors.white));
+      }
+
+      const emerald = Color(0xFF1F8A5B);
+      const terracotta = Color(0xFFD96B43);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CallsTab(controller: controller, onOpenInvite: () {}),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expectWhite(tester, 'family_call_u2', emerald);
+      expectWhite(tester, 'family_video_call_u2', terracotta);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: MapTab(controller: controller)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expectWhite(tester, 'call_u2', emerald);
+      expectWhite(tester, 'video_call_u2', terracotta);
+      controller.dispose();
+    },
+  );
+
+  group('Видеозвонок не падает без камеры', () {
+    CallService build(
+      List<Map<String, dynamic>> attempts, {
+      String? camErr = 'Нет разрешения на камеру',
+    }) {
+      return CallService(
+        cloud: _FakeCloud(),
+        familyId: () => 'fam-1',
+        nameOf: (_) => 'Мария',
+        alerts: CallAlertService(),
+        micPermission: () async => null,
+        cameraPermission: () async => camErr,
+        userMediaOpener: (c) async {
+          attempts.add(c);
+          throw Exception('camera unavailable');
+        },
+      );
+    }
+
+    test('startCall(video: true) при отказе в камере не возвращает ошибку камеры и открывает только звук', () async {
+      _mockNativeAlerts();
+      final attempts = <Map<String, dynamic>>[];
+      final calls = build(attempts);
+      final err = await calls.startCall('u2', 'Елена', video: true);
+      expect(err, isNot('Нет разрешения на камеру'));
+      expect(attempts, isNotEmpty);
+      expect(attempts.every((a) => a['video'] == false), isTrue);
+      calls.dispose();
     });
 
-    final controller = FamilyController(
-      cloud: cloud,
-      enableDeviceSensors: false,
-    );
-    await controller.load();
-    await controller.syncNow();
-    final calls = controller.calls!;
-
-    // Входящий видеозвонок
-    await calls.debugHandleSignal(
-      CallSignal(
-        id: 's-in-v',
-        familyId: 'fam-1',
-        callId: 'c-in-v',
-        fromUser: 'u2',
-        toUser: 'me-1',
-        type: 'offer',
-        payload: jsonEncode({
-          'sdp': 'v=0',
-          'type': 'offer',
-          'video': true,
-          'caller_name': 'Елена',
-        }),
-        createdAt: DateTime.now().toUtc(),
-      ),
+    test(
+      'при выданном доступе: мягкие constraints → video: true → только звук',
+      () async {
+        _mockNativeAlerts();
+        final attempts = <Map<String, dynamic>>[];
+        final calls = build(attempts, camErr: null);
+        await calls.startCall('u2', 'Елена', video: true);
+        expect(attempts.length, 3);
+        expect(attempts[0]['video'], {'facingMode': 'user'});
+        expect(attempts[1]['video'], true);
+        expect(attempts[2]['video'], false);
+        calls.dispose();
+      },
     );
 
-    await tester.pumpWidget(
-      MaterialApp(home: CallScreen(calls: calls, controller: controller)),
+    test(
+      'accept() при отказе в камере не сбрасывает звонок из-за разрешения',
+      () async {
+        _mockNativeAlerts();
+        final attempts = <Map<String, dynamic>>[];
+        final calls = build(attempts);
+        await calls.debugHandleSignal(
+          CallSignal(
+            id: 'sig-x',
+            familyId: 'fam-1',
+            callId: 'call-x',
+            fromUser: 'u-maria',
+            toUser: 'me-1',
+            type: 'offer',
+            payload: jsonEncode({
+              'sdp': 'v=0',
+              'type': 'offer',
+              'video': true,
+              'caller_name': 'Мария',
+              'peers': [],
+            }),
+            createdAt: DateTime.now().toUtc(),
+          ),
+        );
+        expect(calls.phase, CallPhase.incoming);
+        final err = await calls.accept();
+        expect(err, isNot('Нет разрешения на камеру'));
+        // Дошли до открытия медиа (а не сбросили звонок на проверке камеры), и только со звуком.
+        expect(attempts, isNotEmpty);
+        expect(attempts.every((a) => a['video'] == false), isTrue);
+        calls.dispose();
+      },
     );
-    await tester.pump();
-    expect(find.text('Входящий видеозвонок • Моя семья'), findsOneWidget);
-    expect(find.byKey(const Key('call_accept')), findsOneWidget);
-
-    // Активный видеозвонок с Еленой + шторка добавления Сергея
-    calls.debugSetActiveCall(
-      callId: 'c-act-v',
-      isVideo: true,
-      participants: const [
-        CallParticipant(id: 'u2', name: 'Елена', status: PeerStatus.connected),
-      ],
-    );
-    await tester.pump();
-
-    expect(find.byKey(const Key('local_video_pip')), findsOneWidget);
-    expect(find.byKey(const Key('call_toggle_video')), findsOneWidget);
-    expect(find.byKey(const Key('call_switch_camera')), findsOneWidget);
-    expect(find.byKey(const Key('call_add_participant')), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('call_add_participant')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Добавить участника в звонок'), findsOneWidget);
-    // Елена уже в звонке — её нет в списке; Сергей доступен!
-    expect(find.byKey(const Key('add_participant_u2')), findsNothing);
-    expect(find.byKey(const Key('add_participant_u3')), findsOneWidget);
-    expect(find.text('Сергей'), findsOneWidget);
-
-    controller.dispose();
   });
 }

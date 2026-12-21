@@ -5,6 +5,8 @@ import '../models/family_models.dart';
 import '../models/invite.dart';
 import '../services/contacts_service.dart';
 import '../state/family_controller.dart';
+import 'call_palette.dart';
+import 'member_avatar.dart';
 
 /// Участники семьи, которым можно позвонить: реальные (с сервера), не вы и не демо.
 List<FamilyMember> callableMembers(FamilyController c) {
@@ -41,33 +43,28 @@ class FamilyCallTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final initial = member.name.trim().isEmpty
-        ? '?'
-        : member.name.trim().characters.first.toUpperCase();
     return ListTile(
-      leading: CircleAvatar(
-        backgroundColor: colors.primaryContainer,
-        foregroundColor: colors.onPrimaryContainer,
-        child: Text(initial),
+      leading: MemberAvatar(
+        controller: controller,
+        photoKey: member.id,
+        name: member.name,
+        editable: true,
       ),
       title: Text(member.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: const Text('Участник семьи'),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton.filledTonal(
-            key: Key('family_call_${member.id}'),
-            tooltip: 'Позвонить',
-            icon: const Icon(Icons.call_rounded),
+          FamilyCallButton(
+            buttonKey: Key('family_call_${member.id}'),
+            video: false,
             onPressed: () =>
                 startFamilyCall(context, controller, member.id, member.name),
           ),
-          const SizedBox(width: 6),
-          IconButton.filled(
-            key: Key('family_video_call_${member.id}'),
-            tooltip: 'Видеозвонок',
-            icon: const Icon(Icons.videocam_rounded),
+          const SizedBox(width: 8),
+          FamilyCallButton(
+            buttonKey: Key('family_video_call_${member.id}'),
+            video: true,
             onPressed: () => startFamilyCall(
               context,
               controller,
@@ -188,9 +185,11 @@ class PhoneBookView extends StatefulWidget {
     required this.contacts,
     required this.headerSlivers,
     required this.onInvite,
+    this.controller,
     this.title = 'Телефонная книга',
   });
 
+  final FamilyController? controller;
   final PhoneContactsController contacts;
   final List<Widget> headerSlivers;
   final void Function(PhoneContact contact) onInvite;
@@ -354,12 +353,11 @@ class _PhoneBookViewState extends State<PhoneBookView> {
                   itemBuilder: (context, i) {
                     final p = list[i];
                     return ListTile(
-                      leading: CircleAvatar(
-                        child: Text(
-                          p.name.trim().isEmpty
-                              ? '?'
-                              : p.name.trim().characters.first.toUpperCase(),
-                        ),
+                      leading: MemberAvatar(
+                        controller: widget.controller,
+                        photoKey: phoneContactPhotoKey(p.number),
+                        name: p.name,
+                        editable: true,
                       ),
                       title: Text(
                         p.name,

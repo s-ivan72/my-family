@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:battery_plus/battery_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -12,6 +13,7 @@ import '../models/family_models.dart';
 import '../services/call_alert_service.dart';
 import '../services/call_service.dart';
 import '../services/cloud_service.dart';
+import '../services/contacts_service.dart';
 import '../services/notification_service.dart';
 import '../services/voice_service.dart';
 
@@ -181,6 +183,7 @@ class FamilyController extends ChangeNotifier {
   static const _kMessagesKey = 'mf_messages_v1';
   static const _kCallLogKey = 'mf_call_log_v1';
   static const _kSettingsKey = 'mf_settings_v1';
+  static const _kPhotosKey = 'mf_contact_photos_v1';
   static const _kPendingKey = 'mf_pending_v1';
   static const _pollInterval = Duration(seconds: 4);
   static const _locationPushEvery = Duration(seconds: 30);
@@ -214,6 +217,65 @@ class FamilyController extends ChangeNotifier {
   DateTime? _lastLocationPush;
   List<CloudMember> _cloudMembers = [];
   List<ChatMessage> _pending = [];
+
+  // --- фото контактов (только на телефоне: contactKey -> путь к файлу) ---
+  Map<String, String> _contactPhotos = {};
+
+  /// Выбор фото из галереи; заменяется в тестах. Возвращает путь к файлу или null.
+  Future<String?> Function(String contactKey) photoPicker =
+      NativeBridge.pickAvatarPhoto;
+
+  /// Путь к фото контакта, только если файл реально существует.
+  String? contactPhotoPath(String key) {
+    final p = _contactPhotos[key];
+    if (p == null) return null;
+    return File(p).existsSync() ? p : null;
+  }
+
+  Map<String, String> get contactPhotos => Map.unmodifiable(_contactPhotos);
+
+  Future<void> setContactPhoto(String key, String path) async {
+    final old = _contactPhotos[key];
+    _contactPhotos = {..._contactPhotos, key: path};
+    if (old != null && old != path) _deleteQuietly(old);
+    await _saveContactPhotos();
+    notifyListeners();
+  }
+
+  Future<void> removeContactPhoto(String key) async {
+    final old = _contactPhotos[key];
+    if (old == null) return;
+    _contactPhotos = {..._contactPhotos}..remove(key);
+    _deleteQuietly(old);
+    await _saveContactPhotos();
+    notifyListeners();
+  }
+
+  /// Открывает галерею и сохраняет фото. Возвращает текст ошибки или null.
+  Future<String?> pickContactPhoto(String key) async {
+    try {
+      final path = await photoPicker(key);
+      if (path == null) return null;
+      await setContactPhoto(key, path);
+      return null;
+    } on PlatformException catch (e) {
+      return e.message ?? 'Не удалось выбрать фото';
+    } on MissingPluginException {
+      return 'Выбор фото доступен только на Android';
+    }
+  }
+
+  void _deleteQuietly(String path) {
+    try {
+      final f = File(path);
+      if (f.existsSync()) f.deleteSync();
+    } catch (_) {}
+  }
+
+  Future<void> _saveContactPhotos() async {
+    _prefs ??= await SharedPreferences.getInstance();
+    await _prefs!.setString(_kPhotosKey, jsonEncode(_contactPhotos));
+  }
 
   List<CallLogEntry> _callLog = [];
   List<CallLogEntry> get callLog => List.unmodifiable(_callLog);
@@ -347,6 +409,16 @@ class FamilyController extends ChangeNotifier {
     }
 
     _callLog = CallLogEntry.decodeList(_prefs!.getString(_kCallLogKey));
+    final photosRaw = _prefs!.getString(_kPhotosKey);
+    if (photosRaw != null) {
+      try {
+        _contactPhotos = (jsonDecode(photosRaw) as Map<String, dynamic>).map(
+          (k, v) => MapEntry(k, v as String),
+        );
+      } catch (_) {
+        _contactPhotos = {};
+      }
+    }
 
     final zonesRaw = _prefs!.getString(_kZonesKey);
     if (zonesRaw != null) {

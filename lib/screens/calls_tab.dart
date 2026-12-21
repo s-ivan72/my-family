@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/call_log.dart';
 import '../state/family_controller.dart';
+import 'call_palette.dart';
 import 'family_widgets.dart';
+import 'member_avatar.dart';
 
 class CallsTab extends StatelessWidget {
   const CallsTab({
@@ -13,17 +15,6 @@ class CallsTab extends StatelessWidget {
 
   final FamilyController controller;
   final VoidCallback onOpenInvite;
-
-  IconData _icon(CallLogEntry e) {
-    if (e.incoming) {
-      return e.isMissed
-          ? Icons.call_missed_rounded
-          : Icons.call_received_rounded;
-    }
-    return e.outcome == CallOutcome.answered
-        ? Icons.call_made_rounded
-        : Icons.call_missed_outgoing_rounded;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -118,14 +109,11 @@ class CallsTab extends StatelessWidget {
                           e.outcome == CallOutcome.busy;
                       return ListTile(
                         key: Key('call_log_${e.id}'),
-                        leading: CircleAvatar(
-                          backgroundColor: bad
-                              ? colors.errorContainer
-                              : colors.secondaryContainer,
-                          foregroundColor: bad
-                              ? colors.onErrorContainer
-                              : colors.onSecondaryContainer,
-                          child: Icon(_icon(e)),
+                        leading: MemberAvatar(
+                          controller: controller,
+                          photoKey: e.peerId,
+                          name: name,
+                          ringColor: bad ? colors.error : null,
                         ),
                         title: Text(
                           name,
@@ -144,16 +132,12 @@ class CallsTab extends StatelessWidget {
                         isThreeLine: true,
                         trailing: member == null
                             ? null
-                            : IconButton.filledTonal(
-                                key: Key('call_redial_${e.id}'),
+                            : FamilyCallButton(
+                                buttonKey: Key('call_redial_${e.id}'),
+                                video: e.isVideo,
                                 tooltip: e.isVideo
                                     ? 'Перезвонить по видео'
                                     : 'Перезвонить',
-                                icon: Icon(
-                                  e.isVideo
-                                      ? Icons.videocam_rounded
-                                      : Icons.call_rounded,
-                                ),
                                 onPressed: () => startFamilyCall(
                                   context,
                                   controller,

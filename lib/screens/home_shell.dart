@@ -9,6 +9,7 @@ import 'calls_tab.dart';
 import 'chat_tab.dart';
 import 'contacts_tab.dart';
 import 'invite_tab.dart';
+import 'member_avatar.dart';
 import 'map_tab.dart';
 import 'settings_tab.dart';
 import 'subscription_screen.dart';
@@ -192,7 +193,8 @@ class _HomeShellState extends State<HomeShell> {
           .push(
             MaterialPageRoute<void>(
               fullscreenDialog: true,
-              builder: (_) => CallScreen(calls: calls, controller: widget.controller),
+              builder: (_) =>
+                  CallScreen(calls: calls, controller: widget.controller),
             ),
           )
           .then((_) => _callShown = false);
@@ -382,19 +384,13 @@ class _HomeShellState extends State<HomeShell> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  CircleAvatar(
-                    radius: 28,
-                    backgroundColor: Colors.white24,
-                    foregroundColor: Colors.white,
-                    child: Text(
-                      (profile?.userName.isNotEmpty ?? false)
-                          ? profile!.userName.characters.first.toUpperCase()
-                          : '?',
-                      style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                  MemberAvatar(
+                    controller: widget.controller,
+                    photoKey: kMyPhotoKey,
+                    name: profile?.userName ?? '',
+                    radius: 30,
+                    editable: profile != null,
+                    fallbackColor: const Color(0x44FFFFFF),
                   ),
                   const SizedBox(height: 12),
                   Text(

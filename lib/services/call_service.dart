@@ -73,7 +73,16 @@ class CallService extends ChangeNotifier {
     this.myUserId,
     this.onLog,
     CallAlertService? alerts,
+    this.micPermission,
+    this.cameraPermission,
+    this.userMediaOpener,
   }) : _alerts = alerts ?? callAlerts;
+
+  /// Подмена проверок разрешений и открытия камеры/микрофона (для тестов).
+  final Future<String?> Function()? micPermission;
+  final Future<String?> Function()? cameraPermission;
+  final Future<MediaStream> Function(Map<String, dynamic> constraints)?
+  userMediaOpener;
 
   final CallAlertService _alerts;
 
@@ -111,6 +120,12 @@ class CallService extends ChangeNotifier {
   bool _isVideo = false;
   bool _videoEnabled = false;
   bool _frontCamera = true;
+
+  /// false, если нет разрешения на камеру или камера недоступна: звонок идёт,
+  /// мы слышим и видим собеседника, но своё видео не отправляем.
+  bool _allowLocalVideo = true;
+  bool get localCameraAvailable =>
+      _localStream?.getVideoTracks().isNotEmpty ?? false;
   DateTime? _connectedAt;
   bool _incoming = false;
   DateTime _startedAt = DateTime.now();
@@ -222,11 +237,8 @@ class CallService extends ChangeNotifier {
     _connectedAt = phase == CallPhase.active ? DateTime.now() : null;
     _peers.clear();
     for (final p in participants) {
-      _peers[p.id] = _PeerSession(
-        peerId: p.id,
-        name: p.name,
-        status: p.status,
-      )..hasVideo = p.hasVideo;
+      _peers[p.id] = _PeerSession(peerId: p.id, name: p.name, status: p.status)
+        ..hasVideo = p.hasVideo;
     }
     if (participants.isNotEmpty) {
       _primaryPeerId = participants.first.id;
@@ -330,7 +342,10 @@ class CallService extends ChangeNotifier {
       _peers[s.fromUser] = session;
       notifyListeners();
       try {
-        await _ensureLocalMedia(video: _isVideo);
+        await _ensureLocalMedia(
+          video: _isVideo,
+          allowLocalVideo: _allowLocalVideo,
+        );
         await _createPeerConnectionFor(session);
         await session.pc!.setRemoteDescription(
           RTCSessionDescription(m['sdp'] as String?, m['type'] as String?),
@@ -494,11 +509,13 @@ class CallService extends ChangeNotifier {
     if (busy) return 'Вы уже разговариваете.';
     final fid = familyId();
     if (fid == null) return 'Звонки доступны только в семье на сервере.';
-    final micErr = await ensureMicPermission();
+    final micErr = await (micPermission ?? ensureMicPermission)();
     if (micErr != null) return micErr;
+    // Нет доступа к камере — НЕ сбрасываем звонок: говорим и видим собеседника без своего видео.
+    _allowLocalVideo = true;
     if (video) {
-      final camErr = await ensureCameraPermission();
-      if (camErr != null) return camErr;
+      final camErr = await _checkCamera();
+      if (camErr != null) _allowLocalVideo = false;
     }
 
     _resetTimer?.cancel();
@@ -526,7 +543,7 @@ class CallService extends ChangeNotifier {
     _setPhase(CallPhase.outgoing);
 
     try {
-      await _ensureLocalMedia(video: video);
+      await _ensureLocalMedia(video: video, allowLocalVideo: _allowLocalVideo);
       await _createPeerConnectionFor(session);
       final offer = await session.pc!.createOffer({
         'offerToReceiveAudio': 1,
@@ -584,7 +601,10 @@ class CallService extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await _ensureLocalMedia(video: _isVideo);
+      await _ensureLocalMedia(
+        video: _isVideo,
+        allowLocalVideo: _allowLocalVideo,
+      );
       await _createPeerConnectionFor(session);
       final offer = await session.pc!.createOffer({
         'offerToReceiveAudio': 1,
@@ -621,17 +641,15 @@ class CallService extends ChangeNotifier {
 
   Future<String?> accept() async {
     if (_phase != CallPhase.incoming) return null;
-    final micErr = await ensureMicPermission();
+    final micErr = await (micPermission ?? ensureMicPermission)();
     if (micErr != null) {
       await decline();
       return micErr;
     }
+    _allowLocalVideo = true;
     if (_isVideo) {
-      final camErr = await ensureCameraPermission();
-      if (camErr != null) {
-        await decline();
-        return camErr;
-      }
+      final camErr = await _checkCamera();
+      if (camErr != null) _allowLocalVideo = false;
     }
     _incomingRingTimer?.cancel();
     // Рингтон и вибрация должны замолчать до старта аудио WebRTC.
@@ -646,7 +664,10 @@ class CallService extends ChangeNotifier {
     }
 
     try {
-      await _ensureLocalMedia(video: _isVideo);
+      await _ensureLocalMedia(
+        video: _isVideo,
+        allowLocalVideo: _allowLocalVideo,
+      );
       await _createPeerConnectionFor(inviter);
       final m = jsonDecode(_incomingOfferSdp!) as Map<String, dynamic>;
       await inviter.pc!.setRemoteDescription(
@@ -776,31 +797,66 @@ class CallService extends ChangeNotifier {
 
   // ---------- WebRTC и ресурсы ----------
 
-  Future<void> _ensureLocalMedia({required bool video}) async {
+  Future<String?> _checkCamera() async {
+    try {
+      return await (cameraPermission ?? ensureCameraPermission)();
+    } catch (_) {
+      return 'Нет доступа к камере';
+    }
+  }
+
+  Future<MediaStream> _openMedia(Map<String, dynamic> constraints) {
+    final opener = userMediaOpener;
+    if (opener != null) return opener(constraints);
+    return navigator.mediaDevices.getUserMedia(constraints);
+  }
+
+  /// Открывает микрофон и (если можно) камеру. Три ступени, чтобы звонок не падал
+  /// на эмуляторах и нестандартных камерах:
+  /// 1) мягкие constraints {facingMode: user}; 2) просто video: true; 3) только звук.
+  /// Видео собеседника при этом всё равно принимается (offerToReceiveVideo: 1).
+  Future<void> _ensureLocalMedia({
+    required bool video,
+    bool allowLocalVideo = true,
+  }) async {
     if (_localStream != null) return;
-    _localStream = await navigator.mediaDevices.getUserMedia({
-      'audio': {
-        'echoCancellation': true,
-        'noiseSuppression': true,
-        'autoGainControl': true,
-      },
-      'video': video
-          ? {
-              'facingMode': 'user',
-              'width': 640,
-              'height': 480,
-              'frameRate': 24,
-            }
-          : false,
-    });
+    const audio = {
+      'echoCancellation': true,
+      'noiseSuppression': true,
+      'autoGainControl': true,
+    };
+    MediaStream? stream;
+    if (video && allowLocalVideo) {
+      for (final v in <Object>[
+        {'facingMode': 'user'},
+        true,
+      ]) {
+        try {
+          final st = await _openMedia({'audio': audio, 'video': v});
+          if (st.getVideoTracks().isNotEmpty) {
+            stream = st;
+            break;
+          }
+          for (final t in st.getTracks()) {
+            await t.stop();
+          }
+        } catch (_) {}
+      }
+    }
+    stream ??= await _openMedia({'audio': audio, 'video': false});
+    _localStream = stream;
     for (final t in _localStream!.getAudioTracks()) {
       t.enabled = !_muted;
     }
+    final hasCam = _localStream!.getVideoTracks().isNotEmpty;
     if (video) {
-      for (final t in _localStream!.getVideoTracks()) {
-        t.enabled = _videoEnabled;
+      _videoEnabled = hasCam;
+      if (hasCam) {
+        for (final t in _localStream!.getVideoTracks()) {
+          t.enabled = true;
+        }
+        await _initLocalRenderer();
       }
-      await _initLocalRenderer();
     }
   }
 
@@ -1073,7 +1129,9 @@ class CallService extends ChangeNotifier {
     if (p != prev) {
       switch (p) {
         case CallPhase.incoming:
-          unawaited(_alerts.startIncomingRing(_primaryPeerName, isVideo: _isVideo));
+          unawaited(
+            _alerts.startIncomingRing(_primaryPeerName, isVideo: _isVideo),
+          );
         case CallPhase.outgoing:
           unawaited(_alerts.startOutgoingTone());
         case CallPhase.connecting:

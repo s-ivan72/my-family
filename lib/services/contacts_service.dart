@@ -31,6 +31,14 @@ class NativeBridge {
     ];
   }
 
+  /// Системный выбор фото из галереи: масштабирует до 256×256 (квадрат),
+  /// сохраняет в приватную папку приложения. Возвращает путь к файлу или null при отмене.
+  static Future<String?> pickAvatarPhoto(String contactKey) async {
+    return _channel.invokeMethod<String>('pickAvatarPhoto', {
+      'contactKey': contactKey,
+    });
+  }
+
   /// Открывает стандартное приложение SMS с номером и текстом. Возвращает текст ошибки или null.
   static Future<String?> sendSms(String number, String text) async {
     try {

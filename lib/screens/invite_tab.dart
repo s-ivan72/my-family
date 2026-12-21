@@ -38,6 +38,7 @@ class InviteTab extends StatelessWidget {
           familyName: profile.familyName,
         );
         return PhoneBookView(
+          controller: controller,
           contacts: contacts,
           title: 'Выберите контакт',
           onInvite: (p) => showInviteSheet(context, controller, contact: p),

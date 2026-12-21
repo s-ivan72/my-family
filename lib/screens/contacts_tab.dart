@@ -24,6 +24,7 @@ class ContactsTab extends StatelessWidget {
         final theme = Theme.of(context);
         final family = callableMembers(controller);
         return PhoneBookView(
+          controller: controller,
           contacts: contacts,
           onInvite: (p) => showInviteSheet(context, controller, contact: p),
           headerSlivers: [
