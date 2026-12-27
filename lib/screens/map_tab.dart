@@ -8,9 +8,20 @@ import 'call_palette.dart';
 import 'member_avatar.dart';
 
 class MapTab extends StatefulWidget {
-  const MapTab({super.key, required this.controller});
+  const MapTab({
+    super.key,
+    required this.controller,
+    this.fullscreen = false,
+    this.onToggleFullscreen,
+  });
 
   final FamilyController controller;
+
+  /// Карта развёрнута на весь экран (шапка и нижняя навигация скрыты).
+  final bool fullscreen;
+
+  /// Нажатие на кнопку разворота/сворачивания. Если null, кнопка не показана.
+  final VoidCallback? onToggleFullscreen;
 
   @override
   State<MapTab> createState() => _MapTabState();
@@ -19,6 +30,10 @@ class MapTab extends StatefulWidget {
 class _MapTabState extends State<MapTab> {
   final MapController _mapController = MapController();
   bool _offlineStubMode = false;
+
+  // Один и тот же элемент карты при переключении полного экрана, чтобы
+  // не пересоздавать FlutterMap и сохранить положение камеры.
+  final GlobalKey _mapSurfaceKey = GlobalKey(debugLabel: 'map_surface');
 
   void _zoomBy(double delta) {
     final camera = _mapController.camera;
@@ -38,62 +53,66 @@ class _MapTabState extends State<MapTab> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  controller.locationStatus,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
+    final fullscreen = widget.fullscreen;
+
+    final header = Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              controller.locationStatus,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
               ),
-              const SizedBox(width: 8),
-              FilterChip(
-                selected: _offlineStubMode,
-                label: Text(
-                  _offlineStubMode
-                      ? 'Без сети'
-                      : controller.settings.mapLayer.title,
-                ),
-                avatar: Icon(
-                  _offlineStubMode
-                      ? Icons.wifi_off_rounded
-                      : Icons.public_rounded,
-                  size: 16,
-                ),
-                onSelected: (v) => setState(() => _offlineStubMode = v),
-              ),
-              const SizedBox(width: 6),
-              IconButton.filledTonal(
-                tooltip: 'Обновить GPS и батарею',
-                onPressed: controller.isRefreshingDevice
-                    ? null
-                    : () => controller.refreshDeviceStatus(
-                        requestLocationPermission: true,
-                      ),
-                icon: controller.isRefreshingDevice
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.my_location_rounded),
-              ),
-            ],
+            ),
           ),
-        ),
-        Expanded(
-          flex: 5,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: _offlineStubMode
+          const SizedBox(width: 8),
+          FilterChip(
+            selected: _offlineStubMode,
+            label: Text(
+              _offlineStubMode
+                  ? 'Без сети'
+                  : controller.settings.mapLayer.title,
+            ),
+            avatar: Icon(
+              _offlineStubMode ? Icons.wifi_off_rounded : Icons.public_rounded,
+              size: 16,
+            ),
+            onSelected: (v) => setState(() => _offlineStubMode = v),
+          ),
+          const SizedBox(width: 6),
+          IconButton.filledTonal(
+            tooltip: 'Обновить GPS и батарею',
+            onPressed: controller.isRefreshingDevice
+                ? null
+                : () => controller.refreshDeviceStatus(
+                    requestLocationPermission: true,
+                  ),
+            icon: controller.isRefreshingDevice
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.my_location_rounded),
+          ),
+        ],
+      ),
+    );
+
+    final mapSurface = KeyedSubtree(
+      key: _mapSurfaceKey,
+      child: Padding(
+        padding: fullscreen
+            ? EdgeInsets.zero
+            : const EdgeInsets.symmetric(horizontal: 12),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(fullscreen ? 0 : 16),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _offlineStubMode
                   ? _OfflineMapStub(members: members)
                   : Stack(
                       children: [
@@ -245,137 +264,159 @@ class _MapTabState extends State<MapTab> {
                         ),
                       ],
                     ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Expanded(
-          flex: 4,
-          child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            itemCount: members.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 6),
-            itemBuilder: (context, index) {
-              final m = members[index];
-              final batteryText = m.batteryLevel != null
-                  ? '${m.batteryLevel}%'
-                  : 'н/д';
-              final batteryColor = (m.batteryLevel ?? 100) <= 20
-                  ? Colors.red
-                  : colors.primary;
-
-              return Card(
-                margin: EdgeInsets.zero,
-                child: ListTile(
-                  onTap: () => _focusMember(m),
-                  leading: MemberAvatar(
-                    controller: controller,
-                    photoKey: m.isCurrentUser ? kMyPhotoKey : m.id,
-                    name: m.name,
-                    editable: !m.isDemo,
-                  ),
-                  title: Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          m.name,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      if (m.isDemo) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.secondaryContainer,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            'демо',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: colors.onSecondaryContainer,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  subtitle: Text(
-                    !m.hasLocation
-                        ? 'координаты пока не переданы'
-                        : '${m.latitude.toStringAsFixed(4)}, ${m.longitude.toStringAsFixed(4)} • обновл. ${formatTimeHm(m.updatedAt)}',
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (!m.isCurrentUser &&
-                          !m.isDemo &&
-                          controller.calls != null) ...[
-                        FamilyCallButton(
-                          buttonKey: Key('call_${m.id}'),
-                          video: false,
-                          compact: true,
-                          onPressed: () async {
-                            final messenger = ScaffoldMessenger.of(context);
-                            final err = await controller.calls!.startCall(
-                              m.id,
-                              m.name,
-                            );
-                            if (err != null) {
-                              messenger.showSnackBar(
-                                SnackBar(content: Text(err)),
-                              );
-                            }
-                          },
-                        ),
-                        const SizedBox(width: 4),
-                        FamilyCallButton(
-                          buttonKey: Key('video_call_${m.id}'),
-                          video: true,
-                          compact: true,
-                          onPressed: () async {
-                            final messenger = ScaffoldMessenger.of(context);
-                            final err = await controller.calls!.startCall(
-                              m.id,
-                              m.name,
-                              video: true,
-                            );
-                            if (err != null) {
-                              messenger.showSnackBar(
-                                SnackBar(content: Text(err)),
-                              );
-                            }
-                          },
-                        ),
-                      ],
-                      const SizedBox(width: 6),
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.battery_std_rounded,
-                            color: batteryColor,
-                            size: 20,
-                          ),
-                          Text(
-                            batteryText,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: batteryColor,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+              if (widget.onToggleFullscreen != null)
+                Positioned(
+                  left: 8,
+                  top: 8,
+                  child: _ZoomButton(
+                    key: const Key('map_fullscreen_toggle'),
+                    icon: fullscreen
+                        ? Icons.fullscreen_exit_rounded
+                        : Icons.fullscreen_rounded,
+                    tooltip: fullscreen ? 'Свернуть карту' : 'На весь экран',
+                    onPressed: widget.onToggleFullscreen!,
                   ),
                 ),
-              );
-            },
+            ],
           ),
         ),
+      ),
+    );
+
+    final memberList = ListView.separated(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      itemCount: members.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 6),
+      itemBuilder: (context, index) {
+        final m = members[index];
+        final batteryText = m.batteryLevel != null
+            ? '${m.batteryLevel}%'
+            : 'н/д';
+        final batteryColor = (m.batteryLevel ?? 100) <= 20
+            ? Colors.red
+            : colors.primary;
+
+        return Card(
+          margin: EdgeInsets.zero,
+          child: ListTile(
+            onTap: () => _focusMember(m),
+            leading: MemberAvatar(
+              controller: controller,
+              photoKey: m.isCurrentUser ? kMyPhotoKey : m.id,
+              name: m.name,
+              editable: !m.isDemo,
+            ),
+            title: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    m.name,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                if (m.isDemo) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.secondaryContainer,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      'демо',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            subtitle: Text(
+              !m.hasLocation
+                  ? 'координаты пока не переданы'
+                  : '${m.latitude.toStringAsFixed(4)}, ${m.longitude.toStringAsFixed(4)} • обновл. ${formatTimeHm(m.updatedAt)}',
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!m.isCurrentUser &&
+                    !m.isDemo &&
+                    controller.calls != null) ...[
+                  FamilyCallButton(
+                    buttonKey: Key('call_${m.id}'),
+                    video: false,
+                    compact: true,
+                    onPressed: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      final err = await controller.calls!.startCall(
+                        m.id,
+                        m.name,
+                      );
+                      if (err != null) {
+                        messenger.showSnackBar(SnackBar(content: Text(err)));
+                      }
+                    },
+                  ),
+                  const SizedBox(width: 4),
+                  FamilyCallButton(
+                    buttonKey: Key('video_call_${m.id}'),
+                    video: true,
+                    compact: true,
+                    onPressed: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      final err = await controller.calls!.startCall(
+                        m.id,
+                        m.name,
+                        video: true,
+                      );
+                      if (err != null) {
+                        messenger.showSnackBar(SnackBar(content: Text(err)));
+                      }
+                    },
+                  ),
+                ],
+                const SizedBox(width: 6),
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.battery_std_rounded,
+                      color: batteryColor,
+                      size: 20,
+                    ),
+                    Text(
+                      batteryText,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: batteryColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    return Column(
+      children: [
+        if (!fullscreen) header,
+        Expanded(
+          // Ключ слота: при скрытии шапки карта остаётся тем же элементом.
+          key: const ValueKey('map_surface_slot'),
+          flex: 5,
+          child: mapSurface,
+        ),
+        if (!fullscreen) ...[
+          const SizedBox(height: 8),
+          Expanded(flex: 4, child: memberList),
+        ],
       ],
     );
   }

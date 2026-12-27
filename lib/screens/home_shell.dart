@@ -30,6 +30,8 @@ class _HomeShellState extends State<HomeShell> {
   static const int _chatIndex = 1;
 
   int _selectedIndex = 0;
+  // Карта развёрнута на весь экран кнопкой на карте.
+  bool _mapFullscreen = false;
   bool _callShown = false;
   // Сколько отдельных экранов (Зоны, Настройки, Пригласить) открыто поверх вкладок.
   int _pushedScreens = 0;
@@ -265,7 +267,12 @@ class _HomeShellState extends State<HomeShell> {
     final familyName = widget.controller.profile?.familyName ?? 'Моя семья';
     final profile = widget.controller.profile;
     final tabs = [
-      MapTab(controller: widget.controller),
+      MapTab(
+        controller: widget.controller,
+        fullscreen: _mapFullscreen,
+        onToggleFullscreen: () =>
+            setState(() => _mapFullscreen = !_mapFullscreen),
+      ),
       ColoredBox(
         color: const Color(0xFFEAF0FB),
         child: ChatTab(controller: widget.controller),
@@ -279,81 +286,105 @@ class _HomeShellState extends State<HomeShell> {
       ),
     ];
 
-    return Scaffold(
-      drawer: _buildDrawer(context, profile, familyName),
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              familyName,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-            ),
-            const Text(
-              'Моя семья • $appVersionLabel',
-              style: TextStyle(fontSize: 12),
-            ),
-          ],
+    final mapFullscreen = _mapFullscreen && _selectedIndex == 0;
+
+    return PopScope(
+      // Системная кнопка «назад» сначала сворачивает карту.
+      canPop: !mapFullscreen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && mapFullscreen) {
+          setState(() => _mapFullscreen = false);
+        }
+      },
+      child: Scaffold(
+        drawer: _buildDrawer(context, profile, familyName),
+        appBar: mapFullscreen
+            ? null
+            : AppBar(
+                title: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      familyName,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
+                      ),
+                    ),
+                    const Text(
+                      'Моя семья • $appVersionLabel',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ],
+                ),
+                actions: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 10),
+                    child: FilledButton.icon(
+                      key: const Key('sos_button'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.red.shade700,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                      ),
+                      onPressed: _confirmAndSendSos,
+                      icon: const Icon(Icons.sos_rounded, size: 20),
+                      label: const Text(
+                        'SOS',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+        // SafeArea всегда на месте, чтобы при переключении полного экрана
+        // дерево вкладок не пересоздавалось и карта сохраняла положение.
+        body: SafeArea(
+          top: mapFullscreen,
+          bottom: mapFullscreen,
+          child: IndexedStack(index: _selectedIndex, children: tabs),
         ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: FilledButton.icon(
-              key: const Key('sos_button'),
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.red.shade700,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+        bottomNavigationBar: mapFullscreen
+            ? null
+            : NavigationBar(
+                selectedIndex: _selectedIndex,
+                onDestinationSelected: (i) {
+                  if (i == _chatIndex) {
+                    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                  }
+                  setState(() => _selectedIndex = i);
+                },
+                destinations: [
+                  const NavigationDestination(
+                    icon: Icon(Icons.map_outlined),
+                    selectedIcon: Icon(Icons.map_rounded),
+                    label: 'Карта',
+                  ),
+                  NavigationDestination(
+                    icon: Badge(
+                      isLabelVisible: unread > 0,
+                      label: Text(unread > 99 ? '99+' : '$unread'),
+                      child: const Icon(Icons.chat_bubble_outline_rounded),
+                    ),
+                    selectedIcon: Badge(
+                      isLabelVisible: unread > 0,
+                      label: Text(unread > 99 ? '99+' : '$unread'),
+                      child: const Icon(Icons.chat_bubble_rounded),
+                    ),
+                    label: 'Чат',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(Icons.call_outlined),
+                    selectedIcon: Icon(Icons.call_rounded),
+                    label: 'Вызовы',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(Icons.contacts_outlined),
+                    selectedIcon: Icon(Icons.contacts_rounded),
+                    label: 'Контакты',
+                  ),
+                ],
               ),
-              onPressed: _confirmAndSendSos,
-              icon: const Icon(Icons.sos_rounded, size: 20),
-              label: const Text(
-                'SOS',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-          ),
-        ],
-      ),
-      body: IndexedStack(index: _selectedIndex, children: tabs),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (i) {
-          if (i == _chatIndex) {
-            ScaffoldMessenger.of(context).hideCurrentSnackBar();
-          }
-          setState(() => _selectedIndex = i);
-        },
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.map_outlined),
-            selectedIcon: Icon(Icons.map_rounded),
-            label: 'Карта',
-          ),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: unread > 0,
-              label: Text(unread > 99 ? '99+' : '$unread'),
-              child: const Icon(Icons.chat_bubble_outline_rounded),
-            ),
-            selectedIcon: Badge(
-              isLabelVisible: unread > 0,
-              label: Text(unread > 99 ? '99+' : '$unread'),
-              child: const Icon(Icons.chat_bubble_rounded),
-            ),
-            label: 'Чат',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.call_outlined),
-            selectedIcon: Icon(Icons.call_rounded),
-            label: 'Вызовы',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.contacts_outlined),
-            selectedIcon: Icon(Icons.contacts_rounded),
-            label: 'Контакты',
-          ),
-        ],
       ),
     );
   }

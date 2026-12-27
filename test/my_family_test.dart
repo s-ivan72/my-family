@@ -1,3 +1,4 @@
+import 'package:flutter_map/flutter_map.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -160,5 +161,58 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.settings.mapLayer, MapLayerType.topo);
     expect(find.textContaining('OpenTopoMap'), findsOneWidget);
+  });
+
+  testWidgets('Fullscreen map button expands and collapses the map', (
+    WidgetTester tester,
+  ) async {
+    final controller = FamilyController(enableDeviceSensors: false);
+    await controller.load();
+    await controller.enterDemoFamily();
+
+    await tester.pumpWidget(MyFamilyApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    final toggle = find.byKey(const Key('map_fullscreen_toggle'));
+    expect(toggle, findsOneWidget);
+    expect(find.byIcon(Icons.fullscreen_rounded), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byKey(const Key('sos_button')), findsOneWidget);
+
+    final normalMapRect = tester.getRect(find.byType(FlutterMap));
+    final normalScreen = tester.getRect(find.byType(MaterialApp));
+    expect(normalMapRect.height, lessThan(normalScreen.height * 0.7));
+    final mapElementBefore = tester.element(find.byType(FlutterMap));
+
+    // Разворачиваем: шапка, нижняя навигация и список участников скрыты.
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.fullscreen_exit_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.fullscreen_rounded), findsNothing);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byKey(const Key('sos_button')), findsNothing);
+    expect(find.byType(AppBar), findsNothing);
+    expect(toggle, findsOneWidget);
+    // Та же карта, а не созданная заново: положение камеры сохраняется.
+    expect(
+      identical(tester.element(find.byType(FlutterMap)), mapElementBefore),
+      isTrue,
+    );
+    final fullMapRect = tester.getRect(find.byType(FlutterMap));
+    expect(fullMapRect.height, greaterThan(normalMapRect.height));
+    expect(fullMapRect.width, greaterThan(normalMapRect.width));
+    expect(fullMapRect.height, greaterThan(normalScreen.height * 0.85));
+
+    // Сворачиваем той же кнопкой: прежняя раскладка возвращается.
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.fullscreen_rounded), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byKey(const Key('sos_button')), findsOneWidget);
+    expect(
+      identical(tester.element(find.byType(FlutterMap)), mapElementBefore),
+      isTrue,
+    );
+    expect(tester.getRect(find.byType(FlutterMap)), normalMapRect);
   });
 }
