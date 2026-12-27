@@ -4,11 +4,13 @@ import 'package:flutter/services.dart';
 import '../models/family_models.dart';
 import '../services/call_alert_service.dart';
 import '../state/family_controller.dart';
+import 'subscription_screen.dart';
 
 class SettingsTab extends StatelessWidget {
-  const SettingsTab({super.key, required this.controller});
+  const SettingsTab({super.key, required this.controller, this.onOpenPlan});
 
   final FamilyController controller;
+  final VoidCallback? onOpenPlan;
 
   Future<void> _copyInviteCode(BuildContext context, String code) async {
     await Clipboard.setData(ClipboardData(text: code));
@@ -91,12 +93,19 @@ class SettingsTab extends StatelessWidget {
                             ],
                           ),
                         ),
-                        FilledButton.tonalIcon(
-                          onPressed: () =>
-                              _copyInviteCode(context, profile.inviteCode),
-                          icon: const Icon(Icons.copy_rounded, size: 18),
-                          label: const Text('Скопировать'),
-                        ),
+                        if (controller.isAddingMemberBlocked)
+                          FilledButton(
+                            key: const Key('settings_open_plan_button'),
+                            onPressed: onOpenPlan,
+                            child: const Text('Подписка'),
+                          )
+                        else
+                          FilledButton.tonalIcon(
+                            onPressed: () =>
+                                _copyInviteCode(context, profile.inviteCode),
+                            icon: const Icon(Icons.copy_rounded, size: 18),
+                            label: const Text('Скопировать'),
+                          ),
                       ],
                     ),
                   ),

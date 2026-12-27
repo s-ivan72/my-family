@@ -5,3 +5,4 @@
 -keep class com.cloudwebrtc.webrtc.** { *; }
 -keep class org.webrtc.** { *; }
 -keepattributes *Annotation*,Signature,InnerClasses
+-keep class ru.rustore.** { *; }

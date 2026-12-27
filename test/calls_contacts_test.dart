@@ -266,7 +266,7 @@ void main() {
 
   for (final n in [2, 3]) {
     testWidgets('subscription screen with $n members', (tester) async {
-      tester.view.physicalSize = const Size(360 * 3, 1400 * 3);
+      tester.view.physicalSize = const Size(360 * 3, 2000 * 3);
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -281,15 +281,13 @@ void main() {
       expect(find.text('Семейный (3 и более участников)'), findsOneWidget);
       expect(find.text('Бесплатно для 2 участников'), findsOneWidget);
       expect(
-        find.text(
-          'Оплата через RuStore Pay подключается после публикации приложения в RuStore.',
-        ),
+        find.text('Оплата и управление подпиской работают через RuStore Pay.'),
         findsOneWidget,
       );
-      expect(find.text('Понятно'), findsOneWidget);
-      // Фальшивой кнопки оплаты нет.
-      expect(find.textContaining('Оплатить'), findsNothing);
-      expect(find.textContaining('Купить'), findsNothing);
+      expect(find.byKey(const Key('buy_monthly_button')), findsOneWidget);
+      expect(find.byKey(const Key('buy_yearly_button')), findsOneWidget);
+      expect(find.byKey(const Key('restore_subscription_button')), findsOneWidget);
+      expect(find.text('Закрыть'), findsOneWidget);
       expect(
         find.textContaining('больше 2 участников'),
         n > 2 ? findsOneWidget : findsNothing,

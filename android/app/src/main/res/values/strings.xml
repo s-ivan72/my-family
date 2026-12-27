@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- RuStore Pay: ID приложения «Моя семья» (ru.myfamily.app) в консоли RuStore. -->
+    <string name="rustore_console_app_id" translatable="false">2063810582</string>
+    <!-- RuStore Pay: схема deeplink для возврата после оплаты в банковском приложении. -->
+    <string name="rustore_pay_scheme" translatable="false">myfamily.rustore.pay</string>
+</resources>

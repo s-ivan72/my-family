@@ -32,6 +32,49 @@ class InviteTab extends StatelessWidget {
             child: Text('Сначала создайте семью или войдите по коду.'),
           );
         }
+        final blocked = controller.isAddingMemberBlocked;
+        if (blocked) {
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Card(
+                key: const Key('invite_limit_banner'),
+                color: const Color(0xFFFFF1EC),
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Нужна семейная подписка',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'На бесплатном тарифе доступно до $kFreeFamilyMemberLimit участников семьи. '
+                        'Чтобы пригласить 3-го и следующих близких, оформите семейную подписку '
+                        '(199 ₽/мес или 1 490 ₽/год).',
+                      ),
+                      if (onOpenPlan != null) ...[
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            key: const Key('invite_open_plan_button'),
+                            onPressed: onOpenPlan,
+                            child: const Text('Оформить подписку'),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
         final code = profile.inviteCode;
         final text = buildInviteText(
           code: code,
@@ -43,33 +86,6 @@ class InviteTab extends StatelessWidget {
           title: 'Выберите контакт',
           onInvite: (p) => showInviteSheet(context, controller, contact: p),
           headerSlivers: [
-            if (controller.isFamilyAtFreeLimit)
-              SliverToBoxAdapter(
-                child: Card(
-                  key: const Key('invite_limit_banner'),
-                  margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                  color: const Color(0xFFFFF1EC),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Бесплатно для 2 участников семьи. Расширение семьи от 3 участников — по семейной подписке.',
-                        ),
-                        if (onOpenPlan != null)
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton(
-                              onPressed: onOpenPlan,
-                              child: const Text('Тариф и подписка'),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
             SliverToBoxAdapter(
               child: Card(
                 margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),

@@ -3,10 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'screens/home_shell.dart';
 import 'screens/onboarding_screen.dart';
 import 'services/cloud_service.dart';
+import 'services/subscription_service.dart';
 import 'state/family_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SubscriptionService.instance.start();
   final cloud = await CloudService.tryCreate();
   runApp(MyFamilyApp(controller: FamilyController(cloud: cloud)..load()));
 }

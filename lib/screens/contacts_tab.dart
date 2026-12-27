@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/contacts_service.dart';
 import '../state/family_controller.dart';
 import 'family_widgets.dart';
+import 'subscription_screen.dart';
 
 class ContactsTab extends StatelessWidget {
   const ContactsTab({
@@ -10,11 +11,13 @@ class ContactsTab extends StatelessWidget {
     required this.controller,
     required this.contacts,
     required this.onOpenInvite,
+    this.onLimitBlocked,
   });
 
   final FamilyController controller;
   final PhoneContactsController contacts;
   final VoidCallback onOpenInvite;
+  final VoidCallback? onLimitBlocked;
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +29,13 @@ class ContactsTab extends StatelessWidget {
         return PhoneBookView(
           controller: controller,
           contacts: contacts,
-          onInvite: (p) => showInviteSheet(context, controller, contact: p),
+          onInvite: (p) {
+            if (controller.isAddingMemberBlocked) {
+              (onLimitBlocked ?? onOpenInvite)();
+              return;
+            }
+            showInviteSheet(context, controller, contact: p);
+          },
           headerSlivers: [
             SliverToBoxAdapter(
               child: Padding(

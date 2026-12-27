@@ -57,7 +57,8 @@ class _HomeShellState extends State<HomeShell> {
     if (!_planNoticeShown &&
         mounted &&
         c.isSynced &&
-        isOverFreeLimit(c.realMemberCount)) {
+        isOverFreeLimit(c.realMemberCount) &&
+        !c.hasActiveSubscription) {
       _planNoticeShown = true;
       final m = ScaffoldMessenger.of(context);
       m.showSnackBar(
@@ -130,44 +131,50 @@ class _HomeShellState extends State<HomeShell> {
     'Семейная подписка',
     ListenableBuilder(
       listenable: widget.controller,
-      builder: (context, _) =>
-          SubscriptionScreen(memberCount: widget.controller.realMemberCount),
+      builder: (context, _) => SubscriptionScreen(
+        memberCount: widget.controller.realMemberCount,
+        subscriptions: widget.controller.subscriptions,
+      ),
     ),
   );
 
+  Future<void> _showLimitDialog() async {
+    final n = widget.controller.realMemberCount;
+    final openPlan = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('limit_dialog'),
+        title: const Text('Нужна семейная подписка'),
+        content: Text(
+          'Бесплатно можно добавить до $kFreeFamilyMemberLimit участников семьи. '
+          'В вашей семье сейчас $n. Чтобы пригласить 3-го и следующих близких, '
+          'оформите семейную подписку (199 ₽/мес или 1 490 ₽/год).',
+        ),
+        actions: [
+          TextButton(
+            key: const Key('limit_cancel'),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            key: const Key('limit_open_plan'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Оформить подписку'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (openPlan == true) {
+      _openPlan();
+    }
+  }
+
   Future<void> _openInvite() async {
     final c = widget.controller;
-    if (c.isFamilyAtFreeLimit) {
-      final n = c.realMemberCount;
-      final go = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          key: const Key('limit_dialog'),
-          title: const Text('Бесплатно для 2 участников'),
-          content: Text(
-            'В вашей семье уже $n из $kFreeFamilyMemberLimit участников. '
-            'Расширение семьи от 3 участников — по семейной подписке. '
-            '$kPaymentNotice',
-          ),
-          actions: [
-            TextButton(
-              key: const Key('limit_open_plan'),
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Тариф и подписка'),
-            ),
-            FilledButton(
-              key: const Key('limit_continue'),
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Продолжить'),
-            ),
-          ],
-        ),
-      );
-      if (!mounted || go == null) return;
-      if (go == false) {
-        _openPlan();
-        return;
-      }
+    if (c.isAddingMemberBlocked) {
+      await _showLimitDialog();
+      return;
     }
     _openScreen(
       'Пригласить',
@@ -268,6 +275,7 @@ class _HomeShellState extends State<HomeShell> {
         controller: widget.controller,
         contacts: _contacts,
         onOpenInvite: _openInvite,
+        onLimitBlocked: _showLimitDialog,
       ),
     ];
 
@@ -436,7 +444,10 @@ class _HomeShellState extends State<HomeShell> {
               title: const Text('Настройки'),
               onTap: () => _openFromDrawer(
                 'Настройки',
-                SettingsTab(controller: widget.controller),
+                SettingsTab(
+                  controller: widget.controller,
+                  onOpenPlan: _openPlan,
+                ),
               ),
             ),
             ListTile(

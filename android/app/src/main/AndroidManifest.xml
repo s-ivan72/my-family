@@ -41,11 +41,25 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- RuStore Pay: возврат в приложение после оплаты (СБП, SberPay и т. п.). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="@string/rustore_pay_scheme" />
+            </intent-filter>
         </activity>
         <service
             android:name="com.dexterous.flutterlocalnotifications.ForegroundService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- RuStore Pay SDK: ID приложения в консоли RuStore и схема возврата. -->
+        <meta-data
+            android:name="console_app_id_value"
+            android:value="@string/rustore_console_app_id" />
+        <meta-data
+            android:name="sdk_pay_scheme_value"
+            android:value="@string/rustore_pay_scheme" />
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

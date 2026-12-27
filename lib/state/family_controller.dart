@@ -15,6 +15,7 @@ import '../services/call_service.dart';
 import '../services/cloud_service.dart';
 import '../services/contacts_service.dart';
 import '../services/notification_service.dart';
+import '../services/subscription_service.dart';
 import '../services/voice_service.dart';
 
 class FamilyController extends ChangeNotifier {
@@ -22,7 +23,10 @@ class FamilyController extends ChangeNotifier {
     this.enableDeviceSensors = true,
     this.cloud,
     CallAlertService? alerts,
-  }) : alerts = alerts ?? callAlerts {
+    SubscriptionService? subscriptions,
+  }) : alerts = alerts ?? callAlerts,
+       subscriptions = subscriptions ?? SubscriptionService.instance {
+    this.subscriptions.addListener(notifyListeners);
     if (cloud != null) {
       calls = CallService(
         cloud: cloud!,
@@ -43,6 +47,11 @@ class FamilyController extends ChangeNotifier {
   }
 
   final CloudService? cloud;
+
+  /// Сервис проверки и оплаты семейной подписки через RuStore Pay.
+  final SubscriptionService subscriptions;
+
+  bool get hasActiveSubscription => subscriptions.isActive;
 
   /// Мелодия, вибрация и гудки звонков (настройка мелодии в «Настройках»).
   final CallAlertService alerts;
@@ -322,6 +331,7 @@ class FamilyController extends ChangeNotifier {
   @override
   void dispose() {
     _pollTimer?.cancel();
+    subscriptions.removeListener(notifyListeners);
     calls?.dispose();
     voicePlayback.dispose();
     super.dispose();
